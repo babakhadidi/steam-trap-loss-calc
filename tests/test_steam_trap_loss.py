@@ -401,7 +401,7 @@ class TestCli(unittest.TestCase):
         return subprocess.run(
             [sys.executable, str(MODULE_PATH), *args],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             cwd=str(REPO_ROOT),
         )
 
@@ -504,7 +504,7 @@ class TestBannerAndVersion(unittest.TestCase):
     def test_human_cli_starts_with_banner_and_keeps_report(self) -> None:
         proc = subprocess.run(
             [sys.executable, str(MODULE_PATH), "--pressure", "7", "--orifice", "3", "--price", "1500"],
-            capture_output=True, text=True, cwd=str(REPO_ROOT),
+            capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=str(REPO_ROOT),
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertTrue(proc.stdout.startswith("═" * 70), proc.stdout[:80])
@@ -514,7 +514,7 @@ class TestBannerAndVersion(unittest.TestCase):
     def test_json_output_stays_pure_json_without_banner(self) -> None:
         proc = subprocess.run(
             [sys.executable, str(MODULE_PATH), "--pressure", "7", "--orifice", "3", "--json"],
-            capture_output=True, text=True, cwd=str(REPO_ROOT),
+            capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=str(REPO_ROOT),
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         payload = json.loads(proc.stdout)  # would fail if the banner leaked into stdout
@@ -524,7 +524,7 @@ class TestBannerAndVersion(unittest.TestCase):
     def test_version_flag(self) -> None:
         proc = subprocess.run(
             [sys.executable, str(MODULE_PATH), "--version"],
-            capture_output=True, text=True, cwd=str(REPO_ROOT),
+            capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=str(REPO_ROOT),
         )
         self.assertEqual(proc.returncode, 0)
         self.assertIn("0.2.0", proc.stdout)
@@ -704,7 +704,7 @@ class TestExcelInput(unittest.TestCase):
     def test_cli_excel_json_matches_csv_json(self) -> None:
         def _run(*args: str) -> dict:
             proc = subprocess.run([sys.executable, str(MODULE_PATH), *args], capture_output=True,
-                                  text=True, cwd=str(REPO_ROOT))
+                                  text=True, encoding="utf-8", errors="replace", cwd=str(REPO_ROOT))
             self.assertEqual(proc.returncode, 0, proc.stderr)
             return json.loads(proc.stdout)
 
@@ -717,7 +717,7 @@ class TestExcelInput(unittest.TestCase):
     def test_cli_csv_flag_auto_detects_xlsx(self) -> None:
         proc = subprocess.run(
             [sys.executable, str(MODULE_PATH), "--csv", str(SAMPLE_XLSX), "--price", "1500"],
-            capture_output=True, text=True, cwd=str(REPO_ROOT),
+            capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=str(REPO_ROOT),
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("ST-01", proc.stdout)
@@ -726,7 +726,7 @@ class TestExcelInput(unittest.TestCase):
     def test_cli_excel_and_csv_together_is_an_error(self) -> None:
         proc = subprocess.run(
             [sys.executable, str(MODULE_PATH), "--csv", str(SAMPLE_CSV), "--excel", str(SAMPLE_XLSX)],
-            capture_output=True, text=True, cwd=str(REPO_ROOT),
+            capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=str(REPO_ROOT),
         )
         self.assertNotEqual(proc.returncode, 0)
         self.assertIn("either --csv or --excel", proc.stderr)
@@ -874,7 +874,7 @@ class TestExcelReportOutput(unittest.TestCase):
             proc = subprocess.run(
                 [sys.executable, str(MODULE_PATH), "--pressure", "7", "--orifice", "3", "--price", "1500",
                  "--out-excel", str(path)],
-                capture_output=True, text=True, cwd=str(REPO_ROOT),
+                capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=str(REPO_ROOT),
             )
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertTrue(path.is_file())
@@ -890,7 +890,7 @@ class TestExcelReportOutput(unittest.TestCase):
             proc = subprocess.run(
                 [sys.executable, str(MODULE_PATH), "--csv", str(SAMPLE_CSV), "--price", "1500",
                  "--out-excel", str(path), "--json"],
-                capture_output=True, text=True, cwd=str(REPO_ROOT),
+                capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=str(REPO_ROOT),
             )
             self.assertEqual(proc.returncode, 0, proc.stderr)
             payload = json.loads(proc.stdout)  # pure JSON even when a workbook is also written
@@ -906,7 +906,7 @@ class TestExcelReportOutput(unittest.TestCase):
             proc = subprocess.run(
                 [sys.executable, str(MODULE_PATH), "--excel", str(SAMPLE_XLSX), "--price", "1500",
                  "--out-excel", str(path)],
-                capture_output=True, text=True, cwd=str(REPO_ROOT),
+                capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=str(REPO_ROOT),
             )
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertIn("◈ BH", proc.stdout)

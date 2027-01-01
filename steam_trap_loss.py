@@ -1262,6 +1262,16 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
+    # Windows consoles and pipes default to cp1252 (or cp437/cp1256) which cannot
+    # encode the Unicode glyphs used by the CLI banner/table (═, ◈, ṁ, η, Δ).
+    # Force UTF-8 on both streams so output never crashes with UnicodeEncodeError.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+
     parser = build_parser()
     args = parser.parse_args(argv)
 
