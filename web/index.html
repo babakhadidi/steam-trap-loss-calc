@@ -607,7 +607,7 @@
         <rect x="126" y="246" width="236" height="24" fill="url(#pipeH)"/>
         <line x1="132" y1="251.5" x2="356" y2="251.5" stroke="#8FC2C8" stroke-opacity="0.3" stroke-width="2"/>
         <line id="inlet-flow" x1="136" y1="258" x2="352" y2="258" stroke="#E5A93B" stroke-width="3.2" stroke-dasharray="9 17" stroke-linecap="round" opacity="0.95"/>
-        <text id="ann-inlet" x="244" y="296" text-anchor="middle" class="svg-sub">Inlet steam header · saturated steam · P₁ = 7.00 bar(g)</text>
+        <text id="ann-inlet" x="244" y="296" text-anchor="middle" class="svg-sub">Saturated steam · P₁ = 7.00 bar(g)</text>
 
         <!-- failed-open steam trap body -->
         <rect x="356" y="222" width="16" height="72" rx="3" fill="#0E3C44" stroke="#08262B" stroke-width="1.2"/>
@@ -1277,7 +1277,7 @@
     setText('ann-eta', 'η_boiler = ' + fmtTrim(r.boiler_efficiency * 100, 1) + ' %');
     setText('ann-fuel', 'Natural gas · LHV ' + fmtTrim(r.fuel_lhv_mj_per_m3, 2) + ' MJ/m³');
     setText('ann-orifice', 'Orifice d = ' + fmt(r.orifice_mm, 2) + ' mm · A = ' + fmt(r.orifice_area_mm2, 3) + ' mm²');
-    setText('ann-inlet', 'Inlet steam header · saturated steam · P₁ = ' + fmt(r.pressure_barg, 2) + ' bar(g)');
+    setText('ann-inlet', 'Saturated steam · P₁ = ' + fmt(r.pressure_barg, 2) + ' bar(g)');
     setText('ann-trap-sub', (r.trap_count > 1 ? '× ' + r.trap_count + ' identical traps' : 'single trap') + ' · steam escapes the worn seat');
   }
 
