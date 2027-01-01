@@ -536,6 +536,16 @@ def _fmt(value: float, digits: int = 2) -> str:
     return f"{value:,.{digits}f}"
 
 
+def _fmt_price(value: float) -> str:
+    """Format a unit price without dropping decimals on small values.
+
+    Uses up to 4 decimal places without trailing zeros: 1500 -> "1,500",
+    0.35 -> "0.35", 0.125 -> "0.125".
+    """
+    text = f"{value:,.4f}".rstrip("0").rstrip(".")
+    return text or "0"
+
+
 def format_single_result(result: TrapLossResult) -> str:
     """Human-readable report for one calculation."""
     lines = [
@@ -559,9 +569,10 @@ def format_single_result(result: TrapLossResult) -> str:
         f"Fuel waste            : {_fmt(result.fuel_waste_m3_per_year, 0)} m3/yr",
     ]
     if result.annual_cost is not None and result.fuel_price_per_m3 is not None:
+        cost_digits = 2 if abs(result.annual_cost) < 100 else 0
         lines.append(
-            f"Annual cost           : {_fmt(result.annual_cost, 0)} {result.currency}/yr"
-            f"  (at {_fmt(result.fuel_price_per_m3, 0)} {result.currency}/m3)"
+            f"Annual cost           : {_fmt(result.annual_cost, cost_digits)} {result.currency}/yr"
+            f"  (at {_fmt_price(result.fuel_price_per_m3)} {result.currency}/m3)"
         )
     else:
         lines.append("Annual cost           : not calculated (no --price given)")

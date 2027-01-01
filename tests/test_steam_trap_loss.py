@@ -412,6 +412,16 @@ class TestCli(unittest.TestCase):
         self.assertIn("Annual cost", proc.stdout)
         self.assertIn("IRT", proc.stdout)
 
+    def test_single_cli_fractional_price_not_rounded_to_zero(self) -> None:
+        proc = self._run("--pressure", "7", "--orifice", "3", "--price", "0.35",
+                         "--currency", "USD")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("(at 0.35 USD/m3)", proc.stdout)
+        self.assertNotIn("(at 0 USD/m3)", proc.stdout)
+        # Whole-number prices keep thousands separators without decimals.
+        proc2 = self._run("--pressure", "7", "--orifice", "3", "--price", "1500")
+        self.assertIn("(at 1,500 IRT/m3)", proc2.stdout)
+
     def test_single_cli_count_option(self) -> None:
         proc = self._run("--pressure", "7", "--orifice", "3", "--count", "4", "--json")
         self.assertEqual(proc.returncode, 0, proc.stderr)
