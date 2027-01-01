@@ -1,0 +1,6 @@
+tag,location,pressure_barg,orifice_mm,trap_count,operating_hours_per_year,notes
+ST-01,Main steam header,7.0,3.0,1,8000,Illustrative data only - fictional trap
+ST-02,Heat exchanger E-101,4.0,2.5,1,8000,Illustrative data only - fictional trap
+ST-03,Dryer drum,10.0,4.0,2,7500,Illustrative data only - two identical traps
+ST-04,Laundry line,3.0,2.0,1,6000,Illustrative data only - fictional trap
+ST-05,Autoclave,15.0,3.5,1,8000,Illustrative data only - fictional trap
