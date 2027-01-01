@@ -142,6 +142,24 @@ pip install -e ".[excel]"
 steam-trap-loss --pressure 7 --orifice 3
 ```
 
+### Standalone Windows executable (`.exe`) — no Python needed
+
+Every release ships a single-file **`steam-trap-loss-calc.exe`** built with PyInstaller on
+GitHub Actions (`windows-latest`, Python 3.12), with `openpyxl` bundled so Excel `.xlsx`
+input and `--out-excel` reports work out of the box — nothing to install on Windows.
+
+- **Download:** [Releases](https://github.com/babakhadidi/steam-trap-loss-calc/releases) — the `.exe` is attached to each version tag (`v*`), together with `web/index.html`.
+- **Latest build from `main`:** the **Actions** tab → *Build Windows EXE* → the newest run → artifact **`steam-trap-loss-calc-windows-exe`**.
+
+```powershell
+.\steam-trap-loss-calc.exe --version
+.\steam-trap-loss-calc.exe --pressure 7 --orifice 3 --price 1500 --currency IRT
+.\steam-trap-loss-calc.exe --pressure 7 --orifice 3 --price 1500 --out-excel report.xlsx
+```
+
+Every build runs the full unit-test suite and smoke-tests the `.exe` (`--version` and a
+single-trap run that writes an `.xlsx` report) before uploading it.
+
 ### Excel input & output (`.xlsx`)
 
 Excel support is optional and loaded lazily — the core calculator stays standard-library only.
@@ -423,6 +441,24 @@ python3 -m unittest discover -s tests -v
 pip install -e ".[excel]"
 steam-trap-loss --pressure 7 --orifice 3
 ```
+
+### فایل اجرایی مستقل ویندوز (`.exe`) — بدون نیاز به پایتون
+
+هر نسخه (Release) یک فایل تک‌تکهٔ **`steam-trap-loss-calc.exe`** دارد که با PyInstaller روی
+GitHub Actions (`windows-latest`، Python 3.12) ساخته می‌شود و `openpyxl` در آن بسته شده است؛
+پس ورودی اکسل `.xlsx` و گزارش `--out-excel` بدون هیچ نصبی روی ویندوز کار می‌کنند.
+
+- **دریافت:** [Releases](https://github.com/babakhadidi/steam-trap-loss-calc/releases) — فایل `.exe` به هر تگ نسخه (`v*`) همراه `web/index.html` پیوست می‌شود.
+- **آخرین بیلد `main`:** زبانهٔ **Actions** ← *Build Windows EXE* ← جدیدترین اجرا ← آرتیفکت **`steam-trap-loss-calc-windows-exe`**.
+
+```powershell
+.\steam-trap-loss-calc.exe --version
+.\steam-trap-loss-calc.exe --pressure 7 --orifice 3 --price 1500 --currency IRT
+.\steam-trap-loss-calc.exe --pressure 7 --orifice 3 --price 1500 --out-excel report.xlsx
+```
+
+هر بیلد پیش از بارگذاری، همهٔ تست‌های واحد را اجرا می‌کند و خود `.exe` را هم دودآزمایی می‌کند
+(`--version` و یک اجرای تک‌تله که گزارش `.xlsx` می‌نویسد).
 
 ### ورودی و خروجی اکسل (`.xlsx`)
 
