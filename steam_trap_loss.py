@@ -552,10 +552,10 @@ def load_batch_excel(
     ``orifice_mm``, ...) and every following non-empty row is one trap row.
     Requires the optional ``openpyxl`` package (imported lazily).
     """
-    openpyxl = _require_openpyxl()
     path = Path(excel_path)
     if not path.is_file():
         raise FileNotFoundError(f"Excel file not found: {excel_path}")
+    openpyxl = _require_openpyxl()
     try:
         workbook = openpyxl.load_workbook(
             filename=str(path), read_only=True, data_only=True
