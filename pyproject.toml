@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "steam-trap-loss-calc"
-version = "0.1.0"
-description = "Open-source steam trap leak loss, fuel waste & annual cost calculator (Python CLI + API) by EnergyPilot AI / babakhadidi.ir"
+version = "0.2.0"
+description = "Open-source steam trap leak loss, fuel waste & annual cost calculator — interactive Web UI + Python CLI/API + optional Excel (.xlsx) input & branded report output — by EnergyPilot AI / babakhadidi.ir"
 readme = "README.md"
 requires-python = ">=3.9"
 license = "MIT"
@@ -40,6 +40,9 @@ classifiers = [
     "Topic :: Utilities",
 ]
 dependencies = []
+
+[project.optional-dependencies]
+excel = ["openpyxl>=3.1"]
 
 [project.urls]
 Homepage = "https://babakhadidi.ir/"

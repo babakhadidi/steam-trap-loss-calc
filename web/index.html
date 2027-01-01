@@ -1,0 +1,2257 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Steam Trap Loss Calculator — EnergyPilot AI | Babak Hadidi</title>
+<meta name="description" content="Executive engineering dashboard for failed-open steam trap loss: live Napier orifice model, pressure gauge, nozzle cross-section, 3/5/8 mm sensitivity chart, batch trap audit (CSV) and Excel export. By Babak Hadidi · EnergyPilot AI.">
+<style>
+  :root {
+    --teal: #0B3238;
+    --teal-deep: #08262B;
+    --teal-2: #12454D;
+    --teal-3: #1B5B66;
+    --gold: #E5A93B;
+    --gold-soft: #F0CE8A;
+    --orange: #D95D24;
+    --cream: #F6F2EA;
+    --paper: #FFFDF8;
+    --line: #D7CFC0;
+    --line-soft: #E7DFD0;
+    --ink: #12333A;
+    --muted: #5C6B6D;
+    --err: #B23A1B;
+    --radius: 16px;
+    --shadow: 0 1px 0 rgba(11, 50, 56, .04), 0 12px 30px -20px rgba(11, 50, 56, .45);
+    --sans: "Inter", "Segoe UI", "Helvetica Neue", Arial, system-ui, sans-serif;
+    --mono: ui-monospace, "SF Mono", "Cascadia Mono", "Segoe UI Mono", Consolas, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--cream);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 15px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1, h2, h3 { margin: 0; }
+  button { font-family: inherit; }
+
+  /* ---------- top bar ---------- */
+  .topbar { background: var(--teal); color: var(--cream); }
+  .topbar-inner {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 20px 26px 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 22px;
+    flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 16px; }
+  .monogram {
+    width: 58px; height: 58px; flex: none;
+    border-radius: 12px;
+    background: var(--teal);
+    border: 1.6px solid rgba(229, 169, 59, .62);
+    box-shadow: inset 0 0 0 1px rgba(8, 38, 43, .9), 0 6px 18px -10px rgba(0, 0, 0, .8);
+    color: var(--gold);
+    font-weight: 800;
+    font-size: 22px;
+    letter-spacing: .06em;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .monogram.monogram-sm { width: 44px; height: 44px; font-size: 16px; border-radius: 10px; }
+  .eyebrow {
+    font-size: 11.5px; font-weight: 700; letter-spacing: .17em; text-transform: uppercase;
+    color: var(--gold);
+  }
+  .topbar h1 {
+    margin-top: 3px;
+    font-size: clamp(22px, 3vw, 31px);
+    font-weight: 800;
+    letter-spacing: -.015em;
+    color: #FFFDF8;
+    line-height: 1.1;
+  }
+  .topbar-side { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+  .version-pill {
+    font-family: var(--mono); font-size: 11.5px; font-weight: 700; letter-spacing: .08em;
+    color: var(--gold); border: 1px solid rgba(229, 169, 59, .5); border-radius: 999px;
+    padding: 4px 12px; background: rgba(8, 38, 43, .55);
+  }
+  .tagline { font-size: 12.5px; color: rgba(246, 242, 234, .74); }
+  .tagline span { color: var(--gold-soft); font-weight: 600; }
+  .accent-rule { height: 4px; background: var(--orange); }
+
+  /* ---------- layout ---------- */
+  main {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 26px 24px 44px;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+  }
+  .panel {
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 22px 24px 24px;
+    min-width: 0;
+  }
+  .panel-head {
+    display: flex; justify-content: space-between; align-items: flex-end;
+    gap: 14px 22px; flex-wrap: wrap; margin-bottom: 14px;
+  }
+  .kicker {
+    font-size: 10.5px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase;
+    color: var(--orange);
+  }
+  h2 { font-size: 19px; font-weight: 800; color: var(--teal); letter-spacing: -.01em; margin-top: 3px; }
+  .panel-caption { font-size: 12.5px; color: var(--muted); max-width: 640px; }
+
+  /* ---------- KPI strip ---------- */
+  .kpi-strip {
+    background: var(--teal);
+    border: 1px solid var(--teal-deep);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    overflow: hidden;
+  }
+  .kpi { padding: 18px 22px 18px; border-left: 1px solid rgba(246, 242, 234, .13); position: relative; min-width: 0; }
+  .kpi:first-child { border-left: none; }
+  .kpi-top {
+    display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
+    font-size: 10.5px; font-weight: 800; letter-spacing: .15em; text-transform: uppercase;
+    color: var(--gold);
+  }
+  .kpi-index { font-family: var(--mono); font-weight: 600; color: rgba(246, 242, 234, .42); letter-spacing: .04em; }
+  .kpi-value {
+    margin-top: 10px;
+    font-family: var(--mono);
+    font-size: clamp(23px, 2.6vw, 35px);
+    font-weight: 700; letter-spacing: -.02em; line-height: 1.05;
+    color: #FFFDF8;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  .kpi-unit { font-size: .42em; font-weight: 600; color: var(--gold-soft); margin-left: 4px; letter-spacing: .01em; }
+  .kpi-sub { margin-top: 8px; font-size: 12px; color: rgba(246, 242, 234, .7); }
+  .kpi.kpi-cost .kpi-value { color: var(--gold); }
+
+  /* ---------- workspace ---------- */
+  .workspace { display: grid; grid-template-columns: 388px minmax(0, 1fr); gap: 22px; align-items: start; }
+  .controls .panel-head { margin-bottom: 8px; }
+  .group-title {
+    margin: 16px 0 2px;
+    font-size: 10.5px; font-weight: 800; letter-spacing: .15em; text-transform: uppercase;
+    color: var(--teal); display: flex; align-items: center; gap: 10px;
+  }
+  .group-title::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+
+  .field { padding: 10px 0 9px; border-bottom: 1px dashed var(--line-soft); }
+  .field:last-of-type { border-bottom: none; }
+  .field-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 7px; }
+  .field-head label { font-size: 13px; font-weight: 600; color: var(--ink); }
+  .field-head .sym { font-family: var(--mono); font-weight: 700; font-size: 11.5px; color: var(--orange); margin-left: 5px; }
+  .field-hint { font-family: var(--mono); font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+  .field-controls { display: grid; grid-template-columns: minmax(0, 1fr) 92px; gap: 12px; align-items: center; }
+  .field-controls.no-range { grid-template-columns: 112px minmax(0, 1fr); }
+
+  input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 24px; background: transparent; cursor: pointer; margin: 0; }
+  input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 999px; background: linear-gradient(90deg, var(--teal-3), var(--gold)); }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 19px; height: 19px; border-radius: 50%;
+    background: var(--teal); border: 3px solid var(--gold); margin-top: -6.5px;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, .3);
+  }
+  input[type="range"]::-moz-range-track { height: 6px; border-radius: 999px; background: linear-gradient(90deg, var(--teal-3), var(--gold)); }
+  input[type="range"]::-moz-range-thumb { width: 13px; height: 13px; border-radius: 50%; background: var(--teal); border: 3px solid var(--gold); }
+  input[type="number"], select {
+    font-family: var(--mono); font-size: 13.5px; font-weight: 600; color: var(--teal);
+    background: #FFFFFF; border: 1px solid var(--line); border-radius: 9px;
+    padding: 7px 8px; width: 100%; min-width: 0;
+  }
+  input[type="number"]:focus, select:focus { outline: 2px solid var(--gold); outline-offset: 1px; border-color: var(--gold); }
+  input[type="range"]:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 6px; }
+  input.invalid { border-color: var(--orange); background: #FDF1EC; }
+  .field-error { display: none; font-size: 11.5px; color: var(--err); margin-top: 5px; }
+  .field-error.show { display: block; }
+  .calc-error {
+    margin-top: 12px; padding: 10px 12px; border-radius: 10px;
+    background: #FDF1EC; border: 1px solid var(--orange); color: var(--err); font-size: 12.5px;
+  }
+
+  /* ---------- buttons ---------- */
+  .btn {
+    font-size: 12.5px; font-weight: 700; letter-spacing: .01em;
+    border-radius: 10px; padding: 9px 13px;
+    border: 1px solid var(--line); background: #FFFFFF; color: var(--teal);
+    cursor: pointer; white-space: nowrap;
+    transition: background .15s ease, box-shadow .15s ease, transform .05s ease;
+  }
+  .btn:hover { background: var(--cream); box-shadow: 0 5px 14px -9px rgba(11, 50, 56, .65); }
+  .btn:active { transform: translateY(1px); }
+  .btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .btn[disabled] { opacity: .45; cursor: not-allowed; box-shadow: none; }
+  .btn-excel { background: var(--orange); color: #FFFDF8; border-color: var(--orange); }
+  .btn-excel:hover { background: #C24F1B; box-shadow: 0 6px 16px -9px rgba(217, 93, 36, .9); }
+  .btn-ghost { background: transparent; border-color: transparent; color: var(--muted); }
+  .btn-ghost:hover { background: rgba(11, 50, 56, .06); box-shadow: none; }
+  .btn-sm { padding: 6px 10px; font-size: 12px; }
+
+  /* ---------- schematic ---------- */
+  .schematic-panel svg { width: 100%; height: auto; display: block; border-radius: 12px; }
+  .svg-caps { font-family: var(--sans); font-size: 9px; font-weight: 800; letter-spacing: 1.4px; fill: var(--teal); }
+  .svg-gold-caps { font-family: var(--sans); font-size: 9px; font-weight: 800; letter-spacing: 1.8px; fill: var(--gold); }
+  .svg-label { font-family: var(--mono); font-size: 13px; font-weight: 700; fill: var(--teal); }
+  .svg-orifice { font-family: var(--mono); font-size: 12px; font-weight: 700; fill: var(--orange); }
+  .svg-sub { font-family: var(--sans); font-size: 9.5px; fill: var(--muted); }
+  .svg-legend { font-family: var(--sans); font-size: 9px; fill: var(--muted); }
+  .svg-eta { font-family: var(--mono); font-size: 11.5px; font-weight: 700; fill: #FFFDF8; }
+  .svg-inverse-sub { font-family: var(--sans); font-size: 8px; fill: #BFD7DA; }
+  .svg-readout { font-family: var(--mono); font-size: 10.5px; font-weight: 700; fill: var(--gold); }
+  .svg-gauge-unit { font-family: var(--mono); font-size: 7px; fill: var(--muted); letter-spacing: .5px; }
+
+  @keyframes flowInlet { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -26; } }
+  @keyframes flowPlume { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -32; } }
+  #inlet-flow { animation: flowInlet 1.3s linear infinite; }
+  #plume-flow { animation: flowPlume 1.2s linear infinite; }
+
+  .schematic-key { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 10px; font-size: 11.5px; color: var(--muted); }
+  .schematic-key b { font-family: var(--mono); color: var(--teal); }
+
+  /* ---------- chart ---------- */
+  #compare-chart { width: 100%; height: auto; display: block; }
+  .chart-val { font-family: var(--mono); font-size: 10.5px; font-weight: 700; fill: var(--teal); }
+  .chart-val-cost { font-family: var(--mono); font-size: 10.5px; font-weight: 700; fill: var(--orange); }
+  .chart-x { font-family: var(--sans); font-size: 13px; font-weight: 800; fill: var(--teal); }
+  .chart-sub { font-family: var(--mono); font-size: 9px; fill: var(--muted); }
+  .chart-legend { font-family: var(--sans); font-size: 10.5px; fill: var(--muted); }
+  .chart-chip { font-family: var(--sans); font-size: 8.5px; font-weight: 800; letter-spacing: 1.3px; fill: var(--gold); }
+
+  /* ---------- calculation basis ---------- */
+  .basis-details > summary { list-style: none; cursor: pointer; display: block; }
+  .basis-details > summary::-webkit-details-marker { display: none; }
+  .basis-summary { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+  .basis-chevron {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: 12px; font-weight: 700; color: var(--teal); white-space: nowrap;
+  }
+  .basis-chevron i { font-style: normal; display: inline-block; transition: transform .15s ease; }
+  .basis-details[open] .basis-chevron i { transform: rotate(90deg); }
+  .eq-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 16px; }
+  .eq {
+    position: relative; border: 1px solid var(--line); border-radius: 12px;
+    padding: 13px 15px 14px 18px;
+    background: linear-gradient(180deg, #FFFEFB, #FAF6EE);
+    min-width: 0;
+  }
+  .eq::before { content: ""; position: absolute; left: 0; top: 13px; bottom: 13px; width: 3px; border-radius: 2px; background: var(--gold); }
+  .eq-tag { font-size: 10px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--orange); }
+  .eq-formula { font-family: var(--mono); font-size: 12.5px; font-weight: 700; color: var(--teal); margin: 8px 0 9px; line-height: 1.5; }
+  .eq-numbers { font-family: var(--mono); font-size: 12px; color: var(--ink); line-height: 1.7; overflow-wrap: anywhere; }
+  .eq-numbers b { color: var(--orange); font-weight: 700; }
+  .basis-foot { margin-top: 14px; font-size: 12px; color: var(--muted); line-height: 1.6; }
+  .basis-foot b { color: var(--teal); }
+
+  /* ---------- batch ---------- */
+  .batch-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
+  .dropzone {
+    margin-top: 6px; border: 1.5px dashed var(--line); border-radius: 12px;
+    padding: 13px 16px; display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    background: #FBF8F2; cursor: pointer; transition: border-color .15s ease, background .15s ease;
+  }
+  .dropzone:hover { border-color: var(--gold); background: #FCF6E8; }
+  .dropzone.dragging { border-color: var(--orange); background: #FDF1E9; }
+  .dropzone strong { font-size: 13px; color: var(--teal); }
+  .dropzone span { font-size: 12px; color: var(--muted); }
+  .dropzone:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .batch-note { margin: 12px 0 0; font-size: 12px; color: var(--muted); line-height: 1.6; }
+  .batch-note code, .batch-foot code { font-family: var(--mono); font-size: 11px; background: #F1EBDD; border-radius: 4px; padding: 1px 5px; color: var(--teal); }
+  .batch-empty {
+    margin-top: 14px; border: 1px solid var(--line-soft); border-radius: 12px; padding: 16px;
+    background: #FBF8F2; font-size: 12.5px; color: var(--muted);
+  }
+  .batch-error {
+    margin-top: 14px; border: 1px solid var(--orange); border-radius: 12px; padding: 12px 14px;
+    background: #FDF1EC; color: var(--err); font-size: 12.5px; line-height: 1.55; overflow-wrap: anywhere;
+  }
+  .table-wrap { margin-top: 14px; overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: #FFFFFF; }
+  table.batch-table { border-collapse: collapse; width: 100%; min-width: 880px; font-size: 12.5px; }
+  table.batch-table thead th {
+    background: var(--teal); color: var(--gold); padding: 0;
+    font-size: 10.5px; letter-spacing: .07em; text-transform: uppercase; white-space: nowrap;
+  }
+  .sort-btn {
+    all: unset; box-sizing: border-box; display: flex; width: 100%; align-items: center;
+    justify-content: flex-end; gap: 6px; padding: 10px 10px; cursor: pointer;
+    color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit;
+  }
+  th.text .sort-btn { justify-content: flex-start; }
+  .sort-btn:hover { background: var(--teal-2); }
+  .sort-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+  .sort-arrow { font-size: 8.5px; opacity: .85; }
+  table.batch-table tbody td {
+    padding: 8px 10px; border-bottom: 1px solid var(--line-soft);
+    font-family: var(--mono); font-size: 12px; text-align: right; white-space: nowrap; color: var(--ink);
+  }
+  table.batch-table tbody td.text { text-align: left; font-family: var(--sans); font-size: 12.5px; font-weight: 600; }
+  table.batch-table tbody tr:nth-child(even) td { background: #FAF6EE; }
+  table.batch-table tbody tr:hover td { background: #F3ECDC; }
+  table.batch-table tfoot td {
+    padding: 10px; background: var(--teal); color: var(--gold);
+    font-family: var(--mono); font-weight: 700; font-size: 12px; text-align: right; white-space: nowrap;
+    border-top: 2px solid var(--orange);
+  }
+  table.batch-table tfoot td.text { text-align: left; font-family: var(--sans); font-size: 12px; }
+  .batch-foot { margin-top: 10px; font-size: 12px; color: var(--muted); line-height: 1.6; }
+
+  /* ---------- footer ---------- */
+  .site-footer { background: var(--teal); color: var(--cream); border-top: 4px solid var(--orange); }
+  .footer-inner {
+    max-width: 1280px; margin: 0 auto; padding: 24px 26px 14px;
+    display: flex; justify-content: space-between; align-items: center; gap: 18px 30px; flex-wrap: wrap;
+  }
+  .footer-brand { display: flex; align-items: center; gap: 14px; }
+  .footer-name { font-size: 14.5px; font-weight: 800; color: #FFFDF8; }
+  .footer-name span { color: var(--gold-soft); font-weight: 600; }
+  .footer-sub { font-size: 11.5px; color: rgba(246, 242, 234, .65); margin-top: 3px; }
+  .footer-links { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12.5px; }
+  .footer-links a { color: var(--gold-soft); text-decoration: none; border-bottom: 1px solid rgba(229, 169, 59, .35); padding-bottom: 1px; }
+  .footer-links a:hover { color: #FFFDF8; border-bottom-color: var(--gold); }
+  .footer-links a:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+  .footer-note {
+    max-width: 1280px; margin: 0 auto; padding: 0 26px 22px;
+    font-size: 11.5px; color: rgba(246, 242, 234, .58); line-height: 1.6;
+  }
+
+  /* ---------- responsive ---------- */
+  @media (max-width: 1080px) {
+    .workspace { grid-template-columns: 1fr; }
+    .eq-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 900px) {
+    .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .kpi:nth-child(3) { border-left: none; }
+    .kpi:nth-child(n+3) { border-top: 1px solid rgba(246, 242, 234, .13); }
+  }
+  @media (max-width: 640px) {
+    main { padding: 18px 14px 34px; }
+    .topbar-inner { padding: 16px 16px 14px; }
+    .topbar-side { align-items: flex-start; }
+    .panel { padding: 18px 16px 20px; }
+    .kpi-strip { grid-template-columns: 1fr; }
+    .kpi { border-left: none; }
+    .kpi + .kpi { border-top: 1px solid rgba(246, 242, 234, .13); }
+    .footer-inner, .footer-note { padding-left: 16px; padding-right: 16px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    #inlet-flow, #plume-flow { animation: none; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="monogram" aria-hidden="true">BH</div>
+      <div>
+        <div class="eyebrow">EnergyPilot AI · Industrial Steam Audit</div>
+        <h1>Steam Trap Loss Calculator</h1>
+      </div>
+    </div>
+    <div class="topbar-side">
+      <div class="version-pill">v0.2.0</div>
+      <div class="tagline">Babak Hadidi · <span>From Energy Bill to Board Decision</span></div>
+    </div>
+  </div>
+  <div class="accent-rule"></div>
+</header>
+
+<main>
+  <noscript>
+    <div class="panel">This dashboard needs JavaScript to run the live calculation. The Python CLI (<code>steam_trap_loss.py</code>) gives the same results without a browser.</div>
+  </noscript>
+
+  <!-- ============ 4-KPI READOUT STRIP ============ -->
+  <section class="kpi-strip" aria-label="Key results">
+    <div class="kpi kpi-steam">
+      <div class="kpi-top"><span>Steam Loss</span><span class="kpi-index">01</span></div>
+      <div class="kpi-value"><span id="kpi-steam">—</span><span class="kpi-unit">kg/h</span></div>
+      <div class="kpi-sub" id="kpi-steam-sub">—</div>
+    </div>
+    <div class="kpi kpi-thermal">
+      <div class="kpi-top"><span>Thermal Loss</span><span class="kpi-index">02</span></div>
+      <div class="kpi-value"><span id="kpi-thermal">—</span><span class="kpi-unit">kW</span></div>
+      <div class="kpi-sub" id="kpi-thermal-sub">—</div>
+    </div>
+    <div class="kpi kpi-fuel">
+      <div class="kpi-top"><span>Fuel Waste</span><span class="kpi-index">03</span></div>
+      <div class="kpi-value"><span id="kpi-fuel">—</span><span class="kpi-unit">m³/yr</span></div>
+      <div class="kpi-sub" id="kpi-fuel-sub">—</div>
+    </div>
+    <div class="kpi kpi-cost">
+      <div class="kpi-top"><span>Annual Cost</span><span class="kpi-index">04</span></div>
+      <div class="kpi-value"><span id="kpi-cost">—</span><span class="kpi-unit" id="kpi-cost-unit"></span></div>
+      <div class="kpi-sub" id="kpi-cost-sub">—</div>
+    </div>
+  </section>
+
+  <!-- ============ INPUTS + LIVE SCHEMATIC ============ -->
+  <div class="workspace">
+    <section class="panel controls" aria-labelledby="controls-title">
+      <div class="panel-head">
+        <div>
+          <div class="kicker">01 · Live model</div>
+          <h2 id="controls-title">Operating &amp; economic inputs</h2>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="reset-defaults">Reset defaults</button>
+      </div>
+
+      <div class="group-title">Process &amp; trap</div>
+
+      <div class="field">
+        <div class="field-head">
+          <label for="pressure-num">Steam pressure <span class="sym">P₁ · bar(g)</span></label>
+          <span class="field-hint">0 – 25</span>
+        </div>
+        <div class="field-controls">
+          <input type="range" id="pressure-range" min="0" max="25" step="0.1" value="7" aria-label="Steam pressure slider, bar gauge">
+          <input type="number" id="pressure-num" min="0" max="25" step="0.1" value="7" inputmode="decimal" aria-label="Steam pressure in bar gauge">
+        </div>
+        <div class="field-error" id="pressure-error" role="alert"></div>
+      </div>
+
+      <div class="field">
+        <div class="field-head">
+          <label for="orifice-num">Orifice diameter <span class="sym">d · mm</span></label>
+          <span class="field-hint">0.5 – 12 typical</span>
+        </div>
+        <div class="field-controls">
+          <input type="range" id="orifice-range" min="0.5" max="12" step="0.1" value="3" aria-label="Orifice diameter slider, millimetres">
+          <input type="number" id="orifice-num" min="0.1" max="200" step="0.1" value="3" inputmode="decimal" aria-label="Orifice diameter in millimetres">
+        </div>
+        <div class="field-error" id="orifice-error" role="alert"></div>
+      </div>
+
+      <div class="field">
+        <div class="field-head">
+          <label for="cd-num">Discharge coefficient <span class="sym">C_d</span></label>
+          <span class="field-hint">0.50 – 1.00</span>
+        </div>
+        <div class="field-controls">
+          <input type="range" id="cd-range" min="0.5" max="1" step="0.01" value="0.7" aria-label="Discharge coefficient slider">
+          <input type="number" id="cd-num" min="0.01" max="1" step="0.01" value="0.7" inputmode="decimal" aria-label="Discharge coefficient">
+        </div>
+        <div class="field-error" id="cd-error" role="alert"></div>
+      </div>
+
+      <div class="field">
+        <div class="field-head">
+          <label for="count-num">Identical traps <span class="sym">N</span></label>
+          <span class="field-hint">1 – 20</span>
+        </div>
+        <div class="field-controls">
+          <input type="range" id="count-range" min="1" max="20" step="1" value="1" aria-label="Number of identical traps slider">
+          <input type="number" id="count-num" min="1" max="999" step="1" value="1" inputmode="numeric" aria-label="Number of identical traps">
+        </div>
+        <div class="field-error" id="count-error" role="alert"></div>
+      </div>
+
+      <div class="field">
+        <div class="field-head">
+          <label for="hours-num">Operating hours <span class="sym">h/yr</span></label>
+          <span class="field-hint">≤ 8,760</span>
+        </div>
+        <div class="field-controls">
+          <input type="range" id="hours-range" min="100" max="8760" step="50" value="8000" aria-label="Operating hours per year slider">
+          <input type="number" id="hours-num" min="1" max="8760" step="50" value="8000" inputmode="numeric" aria-label="Operating hours per year">
+        </div>
+        <div class="field-error" id="hours-error" role="alert"></div>
+      </div>
+
+      <div class="group-title">Boiler &amp; fuel</div>
+
+      <div class="field">
+        <div class="field-head">
+          <label for="eff-num">Boiler efficiency <span class="sym">η · %</span></label>
+          <span class="field-hint">40 – 100</span>
+        </div>
+        <div class="field-controls">
+          <input type="range" id="eff-range" min="40" max="100" step="1" value="80" aria-label="Boiler efficiency percent slider">
+          <input type="number" id="eff-num" min="1" max="100" step="0.5" value="80" inputmode="decimal" aria-label="Boiler efficiency in percent">
+        </div>
+        <div class="field-error" id="eff-error" role="alert"></div>
+      </div>
+
+      <div class="field">
+        <div class="field-head">
+          <label for="lhv-num">Fuel LHV <span class="sym">MJ/m³</span></label>
+          <span class="field-hint">natural gas ≈ 36</span>
+        </div>
+        <div class="field-controls">
+          <input type="range" id="lhv-range" min="10" max="60" step="0.5" value="36" aria-label="Fuel lower heating value slider">
+          <input type="number" id="lhv-num" min="1" max="200" step="0.5" value="36" inputmode="decimal" aria-label="Fuel lower heating value in megajoules per cubic metre">
+        </div>
+        <div class="field-error" id="lhv-error" role="alert"></div>
+      </div>
+
+      <div class="field">
+        <div class="field-head">
+          <label for="price-num">Fuel price <span class="sym">per m³</span></label>
+          <span class="field-hint">leave empty → no cost</span>
+        </div>
+        <div class="field-controls no-range">
+          <input type="number" id="price-num" min="0" step="any" value="1500" inputmode="decimal" aria-label="Fuel price per cubic metre">
+          <select id="currency-select" aria-label="Currency">
+            <option value="IRT" selected>IRT · Rial</option>
+            <option value="USD">USD · $</option>
+            <option value="EUR">EUR · €</option>
+          </select>
+        </div>
+        <div class="field-error" id="price-error" role="alert"></div>
+      </div>
+
+      <div class="calc-error" id="calc-error" role="alert" hidden></div>
+    </section>
+
+    <section class="panel schematic-panel" aria-labelledby="schematic-heading">
+      <div class="panel-head">
+        <div>
+          <div class="kicker">02 · Live engineering schematic</div>
+          <h2 id="schematic-heading">Failed-open steam trap — live cross-section</h2>
+        </div>
+      </div>
+      <p class="panel-caption">The dial needle follows <b>P₁</b>, the seat nozzle opens with <b>d</b>, and the blow-through plume grows with the calculated steam loss <b>ṁ</b>.</p>
+
+      <svg id="trap-schematic" viewBox="0 0 920 440" role="img" aria-labelledby="schematic-title schematic-desc" preserveAspectRatio="xMidYMid meet">
+        <title id="schematic-title">Live cross-section of a failed-open steam trap</title>
+        <desc id="schematic-desc">Inlet saturated-steam header with an analog pressure gauge, a failed-open steam trap with a nozzle scaled by orifice diameter, and a glowing steam plume blowing into the condensate return header.</desc>
+        <defs>
+          <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+            <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#ECE4D4" stroke-width="1"/>
+          </pattern>
+          <linearGradient id="pipeV" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#08262B"/><stop offset="0.28" stop-color="#1B5B66"/><stop offset="0.62" stop-color="#0E3C44"/><stop offset="1" stop-color="#08262B"/>
+          </linearGradient>
+          <linearGradient id="pipeH" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#08262B"/><stop offset="0.28" stop-color="#1B5B66"/><stop offset="0.62" stop-color="#0E3C44"/><stop offset="1" stop-color="#08262B"/>
+          </linearGradient>
+          <linearGradient id="bodyGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#1C5F6B"/><stop offset="0.45" stop-color="#0F3F47"/><stop offset="1" stop-color="#0B3238"/>
+          </linearGradient>
+          <linearGradient id="boilerGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#15525C"/><stop offset="1" stop-color="#0B3238"/>
+          </linearGradient>
+          <linearGradient id="jetGrad" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#FFF4D2"/><stop offset="0.3" stop-color="#F3B54C"/><stop offset="0.72" stop-color="#D95D24"/><stop offset="1" stop-color="#D95D24" stop-opacity="0.2"/>
+          </linearGradient>
+          <radialGradient id="hotSpot" cx="0.5" cy="0.5" r="0.5">
+            <stop offset="0" stop-color="#FFF6DA" stop-opacity="0.95"/><stop offset="0.45" stop-color="#E5A93B" stop-opacity="0.5"/><stop offset="1" stop-color="#E5A93B" stop-opacity="0"/>
+          </radialGradient>
+          <radialGradient id="gaugeFace" cx="0.5" cy="0.42" r="0.65">
+            <stop offset="0" stop-color="#FFFDF8"/><stop offset="1" stop-color="#EFE7D8"/>
+          </radialGradient>
+          <filter id="plumeGlow" filterUnits="userSpaceOnUse" x="380" y="150" width="520" height="220">
+            <feGaussianBlur stdDeviation="6"/>
+          </filter>
+        </defs>
+
+        <!-- drawing sheet -->
+        <rect x="0" y="0" width="920" height="440" rx="14" fill="#FBF8F1"/>
+        <rect x="0" y="0" width="920" height="440" rx="14" fill="url(#grid)"/>
+        <rect x="0.75" y="0.75" width="918.5" height="438.5" rx="13.5" fill="none" stroke="#E2D8C5" stroke-width="1.5"/>
+
+        <!-- boiler -->
+        <rect x="30" y="330" width="160" height="92" rx="10" fill="url(#boilerGrad)" stroke="#08262B" stroke-width="1.5"/>
+        <path d="M50 360 c 10 10 12 19 0 29 c -12 -10 -10 -19 0 -29 z" fill="#D95D24"/>
+        <path d="M50 368 c 4.5 5 5.5 10 0 15 c -5.5 -5 -4.5 -10 0 -15 z" fill="#E5A93B"/>
+        <text x="118" y="350" text-anchor="middle" class="svg-gold-caps">BOILER</text>
+        <text id="ann-eta" x="118" y="388" text-anchor="middle" class="svg-eta">η_boiler = 80 %</text>
+        <text id="ann-fuel" x="118" y="407" text-anchor="middle" class="svg-inverse-sub">Natural gas · LHV 36 MJ/m³</text>
+
+        <!-- inlet steam header -->
+        <rect x="104" y="104" width="24" height="227" fill="url(#pipeV)"/>
+        <rect x="104" y="104" width="24" height="8" rx="4" fill="#0E3C44"/>
+        <line x1="111" y1="112" x2="111" y2="328" stroke="#8FC2C8" stroke-opacity="0.3" stroke-width="2"/>
+        <text x="116" y="94" text-anchor="middle" class="svg-caps">INLET</text>
+
+        <!-- analog dial pressure gauge -->
+        <rect x="128" y="113" width="56" height="18" fill="url(#pipeH)"/>
+        <circle cx="232" cy="122" r="52" fill="#0B3238" stroke="#E5A93B" stroke-width="2.5"/>
+        <circle cx="232" cy="122" r="43" fill="url(#gaugeFace)" stroke="#0B3238" stroke-width="1.2"/>
+        <g id="gauge-ticks"></g>
+        <g id="gauge-needle" transform="rotate(-52.8 232 122)">
+          <line x1="232" y1="122" x2="232" y2="137" stroke="#D95D24" stroke-width="3.4" stroke-linecap="round"/>
+          <line x1="232" y1="122" x2="232" y2="87" stroke="#D95D24" stroke-width="2.8" stroke-linecap="round"/>
+          <circle cx="232" cy="122" r="5.2" fill="#0B3238" stroke="#E5A93B" stroke-width="2"/>
+        </g>
+        <text x="232" y="157" text-anchor="middle" class="svg-gauge-unit">bar(g)</text>
+        <rect x="176" y="180" width="112" height="26" rx="13" fill="#0B3238" stroke="#E5A93B" stroke-opacity="0.45"/>
+        <text id="gauge-readout" x="232" y="197" text-anchor="middle" class="svg-readout">P₁ = 7.00 bar(g)</text>
+
+        <!-- inlet pipe -->
+        <rect x="126" y="246" width="236" height="24" fill="url(#pipeH)"/>
+        <line x1="132" y1="251.5" x2="356" y2="251.5" stroke="#8FC2C8" stroke-opacity="0.3" stroke-width="2"/>
+        <line id="inlet-flow" x1="136" y1="258" x2="352" y2="258" stroke="#E5A93B" stroke-width="3.2" stroke-dasharray="9 17" stroke-linecap="round" opacity="0.95"/>
+        <text id="ann-inlet" x="244" y="296" text-anchor="middle" class="svg-sub">Inlet steam header · saturated steam · P₁ = 7.00 bar(g)</text>
+
+        <!-- failed-open steam trap body -->
+        <rect x="356" y="222" width="16" height="72" rx="3" fill="#0E3C44" stroke="#08262B" stroke-width="1.2"/>
+        <circle cx="364" cy="233" r="2.2" fill="#E5A93B"/><circle cx="364" cy="283" r="2.2" fill="#E5A93B"/>
+        <polygon points="372,222 420,200 484,200 526,222 526,294 484,316 420,316 372,294" fill="url(#bodyGrad)" stroke="#08262B" stroke-width="1.5" stroke-linejoin="round"/>
+        <rect x="428" y="178" width="68" height="22" rx="5" fill="#0E3C44" stroke="#08262B" stroke-width="1.2"/>
+        <circle cx="438" cy="189" r="2" fill="#E5A93B"/><circle cx="486" cy="189" r="2" fill="#E5A93B"/>
+        <rect x="457" y="166" width="10" height="12" fill="#0B3238"/>
+        <rect x="526" y="222" width="16" height="72" rx="3" fill="#0E3C44" stroke="#08262B" stroke-width="1.2"/>
+        <circle cx="534" cy="233" r="2.2" fill="#E5A93B"/><circle cx="534" cy="283" r="2.2" fill="#E5A93B"/>
+
+        <!-- cutaway window + orifice nozzle (scaled live by d) -->
+        <rect x="392" y="232" width="112" height="52" rx="5" fill="#F6F2EA" stroke="#08262B" stroke-width="1.3"/>
+        <polygon id="nozzle-left" points="392,232 414,232 443.8,258 414,284 392,284" fill="#15525C" stroke="#08262B" stroke-width="1"/>
+        <polygon id="nozzle-right" points="504,232 482,232 452.2,258 482,284 504,284" fill="#15525C" stroke="#08262B" stroke-width="1"/>
+        <polyline id="nozzle-face-left" points="414,232 443.8,258 414,284" fill="none" stroke="#E5A93B" stroke-width="2" stroke-linejoin="round"/>
+        <polyline id="nozzle-face-right" points="482,232 452.2,258 482,284" fill="none" stroke="#E5A93B" stroke-width="2" stroke-linejoin="round"/>
+
+        <!-- outlet pipe (cut-away view) into the condensate return -->
+        <rect x="542" y="246" width="234" height="24" fill="#E9F1EF"/>
+        <line x1="542" y1="246" x2="776" y2="246" stroke="#0B3238" stroke-width="2.5"/>
+        <line x1="542" y1="270" x2="776" y2="270" stroke="#0B3238" stroke-width="2.5"/>
+        <rect x="776" y="200" width="124" height="118" rx="12" fill="#DCEAE7"/>
+
+        <!-- live steam blow-through plume -->
+        <circle id="throat-glow" cx="448" cy="258" r="18" fill="url(#hotSpot)" opacity="0.6"/>
+        <path id="plume-glow" d="" fill="none" stroke="#E5A93B" stroke-width="16" stroke-linecap="round" opacity="0.5" filter="url(#plumeGlow)"/>
+        <path id="plume-core" d="" fill="none" stroke="url(#jetGrad)" stroke-width="6" stroke-linecap="round" opacity="0.95"/>
+        <path id="plume-flow" d="" fill="none" stroke="#FFF7DE" stroke-width="2" stroke-linecap="round" stroke-dasharray="8 24" opacity="0.9"/>
+
+        <!-- condensate return header (outline drawn over the plume entry) -->
+        <rect x="776" y="200" width="124" height="118" rx="12" fill="none" stroke="#0B3238" stroke-width="2"/>
+        <text x="838" y="224" text-anchor="middle" class="svg-caps">CONDENSATE</text>
+        <text x="838" y="238" text-anchor="middle" class="svg-caps">RETURN</text>
+        <text x="838" y="304" text-anchor="middle" class="svg-sub">flash steam lost</text>
+
+        <!-- engineering annotations -->
+        <text id="ann-hfg" x="448" y="74" text-anchor="middle" class="svg-label">h_fg = 2,047.2 kJ/kg</text>
+        <text x="448" y="90" text-anchor="middle" class="svg-sub">latent heat of saturated steam at P₁ · IAPWS-95 table</text>
+        <line x1="448" y1="98" x2="448" y2="170" stroke="#D95D24" stroke-width="1.3"/>
+        <circle cx="448" cy="176" r="3" fill="#D95D24"/>
+
+        <text id="ann-mdot" x="632" y="212" text-anchor="middle" class="svg-label">ṁ = 20.79 kg/h</text>
+        <text x="632" y="228" text-anchor="middle" class="svg-sub">steam loss through the seat</text>
+        <polyline points="566,224 556,240 556,250" fill="none" stroke="#D95D24" stroke-width="1.3"/>
+        <circle cx="556" cy="252" r="3" fill="#D95D24"/>
+
+        <text id="ann-q" x="632" y="300" text-anchor="middle" class="svg-label">Q = 11.82 kW</text>
+        <text x="632" y="316" text-anchor="middle" class="svg-sub">thermal loss  ṁ · h_fg / 3600</text>
+        <polyline points="566,304 554,288 556,272" fill="none" stroke="#D95D24" stroke-width="1.3"/>
+        <circle cx="556" cy="270" r="3" fill="#D95D24"/>
+
+        <text x="448" y="338" text-anchor="middle" class="svg-caps">FAILED-OPEN STEAM TRAP</text>
+        <text id="ann-orifice" x="448" y="357" text-anchor="middle" class="svg-orifice">Orifice d = 3.00 mm · A = 7.069 mm²</text>
+        <text id="ann-trap-sub" x="448" y="373" text-anchor="middle" class="svg-sub">single trap · steam escapes the worn seat</text>
+
+        <!-- reading key -->
+        <rect x="592" y="340" width="314" height="72" rx="10" fill="#F3EDDF" stroke="#D7CFC0"/>
+        <text x="608" y="360" class="svg-caps">Reading the diagram</text>
+        <text x="608" y="378" class="svg-legend">P₁ pressure · ṁ steam loss · h_fg latent heat · Q thermal loss</text>
+        <text x="608" y="394" class="svg-legend">η_boiler boiler efficiency · d orifice · Cd discharge coeff.</text>
+      </svg>
+
+      <div class="schematic-key">
+        <span><b>P₁</b> line pressure [bar(g)]</span>
+        <span><b>ṁ</b> steam loss [kg/h]</span>
+        <span><b>h_fg</b> latent heat [kJ/kg]</span>
+        <span><b>Q</b> thermal loss [kW]</span>
+        <span><b>η_boiler</b> boiler efficiency</span>
+      </div>
+    </section>
+  </div>
+
+  <!-- ============ ORIFICE SENSITIVITY CHART ============ -->
+  <section class="panel chart-panel" aria-labelledby="chart-heading">
+    <div class="panel-head">
+      <div>
+        <div class="kicker">03 · Orifice sensitivity</div>
+        <h2 id="chart-heading">3 mm vs 5 mm vs 8 mm — annual cost &amp; steam loss</h2>
+      </div>
+    </div>
+    <p class="panel-caption" id="compare-caption">—</p>
+    <svg id="compare-chart" viewBox="0 0 920 320" role="img" aria-label="Bar chart comparing annual cost and steam loss for 3 mm, 5 mm and 8 mm trap seat orifices at the current inputs"></svg>
+  </section>
+
+  <!-- ============ CALCULATION BASIS ============ -->
+  <section class="panel basis-panel" aria-labelledby="basis-heading">
+    <details class="basis-details" open>
+      <summary>
+        <div class="panel-head" style="margin-bottom:0">
+          <div>
+            <div class="kicker">04 · Calculation basis</div>
+            <h2 id="basis-heading">Live substituted numbers — Eq. 1, Eq. 2, Eq. 3</h2>
+          </div>
+          <span class="basis-chevron"><i>▶</i> show / hide</span>
+        </div>
+      </summary>
+
+      <div class="eq-grid">
+        <div class="eq">
+          <div class="eq-tag">Eq. 1 · Choked steam flow — SI Napier orifice</div>
+          <div class="eq-formula">ṁ = 0.52444 × C_d × A × P_abs<br>A = π · d² / 4 &nbsp;·&nbsp; P_abs = P_barg + 1.01325 bar</div>
+          <div class="eq-numbers" id="basis-eq1">—</div>
+          <div class="eq-numbers" id="basis-eq1b">—</div>
+        </div>
+        <div class="eq">
+          <div class="eq-tag">Eq. 2 · Latent heat, thermal &amp; annual energy</div>
+          <div class="eq-formula">Q = ṁ × h_fg / 3600<br>E = ṁ × h_fg × h_yr / 10⁶</div>
+          <div class="eq-numbers" id="basis-eq2">—</div>
+          <div class="eq-numbers" id="basis-eq2b">—</div>
+        </div>
+        <div class="eq">
+          <div class="eq-tag">Eq. 3 · Fuel waste &amp; annual cost</div>
+          <div class="eq-formula">V_fuel = E × 1000 / (η_boiler × LHV)<br>Cost = V_fuel × fuel price</div>
+          <div class="eq-numbers" id="basis-eq3">—</div>
+          <div class="eq-numbers" id="basis-eq3b">—</div>
+        </div>
+      </div>
+
+      <p class="basis-foot">
+        <b>Same engine as the Python CLI:</b> the 26-point IAPWS-95 saturated-steam table (0–25 bar(g), linear interpolation) and the SI Napier constant
+        0.5244400493100814 kg/h per mm² per bar abs are copied verbatim from <code>steam_trap_loss.py</code> v0.2.0, so the Web UI and the CLI return the
+        same numbers for the same inputs. Shown rounded for display; the calculation runs in full double precision.
+        <b>Screening assumptions:</b> dry saturated steam, choked flow, fully failed-open trap; defaults are illustrative — verify C_d and orifice size against the trap data sheet.
+      </p>
+    </details>
+  </section>
+
+  <!-- ============ BATCH AUDIT ============ -->
+  <section class="panel batch-panel" id="batch" aria-labelledby="batch-heading">
+    <div class="panel-head">
+      <div>
+        <div class="kicker">05 · Batch audit</div>
+        <h2 id="batch-heading">Whole-plant trap audit — CSV upload &amp; Excel export</h2>
+      </div>
+      <div class="batch-actions">
+        <button type="button" class="btn" id="btn-load-sample">Load sample audit (5 traps)</button>
+        <input type="file" id="csv-file" accept=".csv,.txt,text/csv" hidden>
+        <button type="button" class="btn" id="btn-upload">Upload .csv</button>
+        <button type="button" class="btn" id="btn-export-csv">Export CSV</button>
+        <button type="button" class="btn btn-excel" id="btn-export-xls" title="Excel-compatible SpreadsheetML workbook (.xls) — opens directly in Microsoft Excel">Export Excel (.xls)</button>
+        <button type="button" class="btn btn-ghost" id="btn-clear-batch">Clear</button>
+      </div>
+    </div>
+
+    <div class="dropzone" id="dropzone" role="button" tabindex="0" aria-label="Drop a CSV file here or press Enter to choose a file">
+      <div>
+        <strong>Drop your trap survey CSV here</strong><br>
+        <span>or click to choose a file — columns: <span style="font-family:var(--mono)">tag, location, pressure_barg, orifice_mm, trap_count, operating_hours_per_year, …</span></span>
+      </div>
+      <span style="font-family:var(--mono);font-size:11px;color:var(--teal);border:1px solid var(--line);border-radius:8px;padding:5px 9px;background:#FFF">.csv</span>
+    </div>
+
+    <p class="batch-note">
+      <b>Excel (.xlsx) input:</b> convert the first sheet to CSV (File → Save As → CSV) and upload it here, or run the Python CLI directly —
+      <code>python3 steam_trap_loss.py --excel audit.xlsx --price 1500 --out-excel report.xlsx</code> (needs <code>openpyxl</code>).
+      The <b>Export Excel (.xls)</b> button builds a zero-dependency Excel-compatible workbook in your browser (no add-in, no upload) with the
+      full loss-breakdown table, a live <code>SUM()</code> total row, assumptions and the Babak Hadidi / babakhadidi.ir header. Excel may ask once
+      to confirm the file format — choose <b>Yes</b>.
+    </p>
+
+    <div class="batch-error" id="batch-error" role="alert" hidden></div>
+
+    <div class="batch-empty" id="batch-empty">
+      No audit loaded yet. Press <b>Load sample audit (5 traps)</b> for the built-in illustrative survey (ST-01 … ST-05, the same rows as
+      <code>examples/sample_audit.csv</code>) or drop your own CSV above. With no audit loaded, <b>Export CSV</b> and <b>Export Excel (.xls)</b> export the current
+      single-trap calculation.
+    </div>
+
+    <div class="table-wrap" id="batch-table-wrap" hidden>
+      <table class="batch-table" id="batch-table" aria-label="Trap audit loss breakdown"></table>
+    </div>
+
+    <div class="batch-foot" id="batch-foot"></div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="footer-inner">
+    <div class="footer-brand">
+      <div class="monogram monogram-sm" aria-hidden="true">BH</div>
+      <div>
+        <div class="footer-name">Babak Hadidi <span>| From Energy Bill to Board Decision</span></div>
+        <div class="footer-sub">EnergyPilot AI · Industrial Steam Audit · Steam Trap Loss Calculator v0.2.0</div>
+      </div>
+    </div>
+    <nav class="footer-links" aria-label="Verified links">
+      <a href="https://babakhadidi.ir/" target="_blank" rel="noopener noreferrer">babakhadidi.ir</a>
+      <a href="mailto:B.hadidi@gmail.com">B.hadidi@gmail.com</a>
+      <a href="https://github.com/babakhadidi/steam-trap-loss-calc" target="_blank" rel="noopener noreferrer">github.com/babakhadidi/steam-trap-loss-calc</a>
+      <a href="https://babakhadidi.ir/%d8%aa%d9%84%d9%87-%d8%a8%d8%ae%d8%a7%d8%b1-%d8%ae%d8%b1%d8%a7%d8%a8/" target="_blank" rel="noopener noreferrer">Article: failed steam traps (FA)</a>
+    </nav>
+  </div>
+  <div class="footer-note">
+    Screening estimate for energy audits and maintenance prioritisation — not a measurement or a design calculation. Verify C_d and orifice diameter against the trap
+    manufacturer's data. MIT License · © 2027 Babak Hadidi.
+  </div>
+</footer>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ======================================================================
+     1. ENGINEERING CORE — must stay identical to steam_trap_loss.py v0.2.0
+     ====================================================================== */
+
+  var ATM_BAR = 1.01325;
+  var NAPIER_SI_CONSTANT = 0.5244400493100814;
+  var MIN_PRESSURE_BARG = 0.0;
+  var MAX_PRESSURE_BARG = 25.0;
+  var MAX_HOURS_PER_YEAR = 8760.0;
+
+  // Saturated-steam latent heat h_fg (kJ/kg) vs ABSOLUTE pressure (bar),
+  // copied verbatim from SATURATED_STEAM_TABLE in steam_trap_loss.py
+  // (IAPWS-95 values at 0..25 bar(g), P_abs = P_gauge + 1.01325 bar).
+  var SATURATED_STEAM_TABLE = [
+    [1.01325, 2256.5],   // 0 bar(g)
+    [2.01325, 2200.9],   // 1 bar(g)
+    [3.01325, 2163.0],   // 2 bar(g)
+    [4.01325, 2133.0],   // 3 bar(g)
+    [5.01325, 2107.7],   // 4 bar(g)
+    [6.01325, 2085.5],   // 5 bar(g)
+    [7.01325, 2065.5],   // 6 bar(g)
+    [8.01325, 2047.2],   // 7 bar(g)
+    [9.01325, 2030.3],   // 8 bar(g)
+    [10.01325, 2014.4],  // 9 bar(g)
+    [11.01325, 1999.4],  // 10 bar(g)
+    [12.01325, 1985.2],  // 11 bar(g)
+    [13.01325, 1971.7],  // 12 bar(g)
+    [14.01325, 1958.7],  // 13 bar(g)
+    [15.01325, 1946.2],  // 14 bar(g)
+    [16.01325, 1934.2],  // 15 bar(g)
+    [17.01325, 1922.6],  // 16 bar(g)
+    [18.01325, 1911.3],  // 17 bar(g)
+    [19.01325, 1900.3],  // 18 bar(g)
+    [20.01325, 1889.7],  // 19 bar(g)
+    [21.01325, 1879.3],  // 20 bar(g)
+    [22.01325, 1869.1],  // 21 bar(g)
+    [23.01325, 1859.2],  // 22 bar(g)
+    [24.01325, 1849.4],  // 23 bar(g)
+    [25.01325, 1839.9],  // 24 bar(g)
+    [26.01325, 1830.5]   // 25 bar(g)
+  ];
+
+  function latentHeatInfo(pAbs) {
+    var table = SATURATED_STEAM_TABLE;
+    var first = table[0];
+    var last = table[table.length - 1];
+    if (pAbs < first[0] - 1e-9 || pAbs > last[0] + 1e-9) {
+      throw new Error('pressure out of range: absolute pressure ' + pAbs +
+        ' bar is outside the embedded steam table (' + (first[0] - ATM_BAR).toFixed(2) +
+        ' to ' + (last[0] - ATM_BAR).toFixed(2) + ' bar(g))');
+    }
+    if (pAbs <= first[0]) return { value: first[1], p1: first[0], h1: first[1], p2: first[0], h2: first[1], interpolated: false };
+    if (pAbs >= last[0]) return { value: last[1], p1: last[0], h1: last[1], p2: last[0], h2: last[1], interpolated: false };
+    for (var i = 0; i < table.length - 1; i++) {
+      var p1 = table[i][0], h1 = table[i][1], p2 = table[i + 1][0], h2 = table[i + 1][1];
+      if (p1 <= pAbs && pAbs <= p2) {
+        if (pAbs === p2) return { value: h2, p1: p1, h1: h1, p2: p2, h2: h2, interpolated: false };
+        return { value: h1 + (h2 - h1) * (pAbs - p1) / (p2 - p1), p1: p1, h1: h1, p2: p2, h2: h2, interpolated: true };
+      }
+    }
+    return { value: last[1], p1: last[0], h1: last[1], p2: last[0], h2: last[1], interpolated: false }; // defensive
+  }
+
+  function latentHeatKjPerKg(pAbs) {
+    return latentHeatInfo(pAbs).value;
+  }
+
+  function checkFinite(name, value) {
+    var num = Number(value);
+    if (!isFinite(num)) throw new Error(name + ' must be a finite number, got ' + value);
+    return num;
+  }
+
+  function calculateTrapLoss(opts) {
+    var pG = checkFinite('pressure_barg', opts.pressure_barg);
+    if (pG < MIN_PRESSURE_BARG || pG > MAX_PRESSURE_BARG) {
+      throw new Error('pressure_barg must be between 0 and 25 bar(g), got ' + pG);
+    }
+    var dMm = checkFinite('orifice_mm', opts.orifice_mm);
+    if (dMm <= 0) throw new Error('orifice_mm must be greater than 0, got ' + dMm);
+
+    var cd = checkFinite('discharge_coeff', opts.discharge_coeff);
+    if (!(cd > 0.0 && cd <= 1.0)) throw new Error('discharge_coeff must be in (0, 1], got ' + cd);
+
+    var hours = checkFinite('operating_hours_per_year', opts.operating_hours_per_year);
+    if (!(hours > 0.0 && hours <= MAX_HOURS_PER_YEAR)) {
+      throw new Error('operating_hours_per_year must be in (0, 8760], got ' + hours);
+    }
+
+    var eff = checkFinite('boiler_efficiency', opts.boiler_efficiency);
+    if (!(eff > 0.0 && eff <= 1.0)) throw new Error('boiler_efficiency must be in (0, 1], got ' + eff);
+
+    var lhv = checkFinite('fuel_lhv_mj_per_m3', opts.fuel_lhv_mj_per_m3);
+    if (lhv <= 0) throw new Error('fuel_lhv_mj_per_m3 must be greater than 0, got ' + lhv);
+
+    var count = checkFinite('trap_count', opts.trap_count);
+    if (count < 1 || Math.round(count) !== count) {
+      throw new Error('trap_count must be a whole number >= 1, got ' + opts.trap_count);
+    }
+
+    var price = null;
+    if (opts.fuel_price_per_m3 !== null && opts.fuel_price_per_m3 !== undefined) {
+      price = checkFinite('fuel_price_per_m3', opts.fuel_price_per_m3);
+      if (price < 0) throw new Error('fuel_price_per_m3 must be >= 0, got ' + price);
+    }
+
+    var currency = String(opts.currency === undefined || opts.currency === null ? 'IRT' : opts.currency).trim();
+    if (!currency) throw new Error('currency must be a non-empty string');
+
+    // --- Napier choked-flow orifice equation (saturated steam) ----------
+    var pAbs = pG + ATM_BAR;
+    var areaMm2 = Math.PI * dMm * dMm / 4.0;
+    var steamPerTrap = NAPIER_SI_CONSTANT * cd * areaMm2 * pAbs;
+    var steamLoss = steamPerTrap * count;
+
+    // --- Latent heat at line pressure ------------------------------------
+    var hfg = latentHeatKjPerKg(pAbs);
+
+    // --- Derived losses ----------------------------------------------------
+    var tonPerYear = steamLoss * hours / 1000.0;
+    var thermalKw = steamLoss * hfg / 3600.0;
+    var energyGj = steamLoss * hfg * hours / 1.0e6;
+    var fuelWaste = energyGj * 1000.0 / (eff * lhv);
+    var annualCost = price !== null ? fuelWaste * price : null;
+
+    return {
+      pressure_barg: pG,
+      orifice_mm: dMm,
+      discharge_coeff: cd,
+      operating_hours_per_year: hours,
+      boiler_efficiency: eff,
+      fuel_lhv_mj_per_m3: lhv,
+      trap_count: count,
+      currency: currency,
+      pressure_bar_abs: pAbs,
+      orifice_area_mm2: areaMm2,
+      latent_heat_kj_per_kg: hfg,
+      steam_per_trap_kg_per_h: steamPerTrap,
+      steam_loss_kg_per_h: steamLoss,
+      steam_loss_ton_per_year: tonPerYear,
+      thermal_loss_kw: thermalKw,
+      energy_loss_gj_per_year: energyGj,
+      fuel_waste_m3_per_year: fuelWaste,
+      fuel_price_per_m3: price,
+      annual_cost: annualCost
+    };
+  }
+
+  /* ======================================================================
+     2. FORMATTING HELPERS
+     ====================================================================== */
+
+  var formatterCache = {};
+  function fmt(value, digits) {
+    var key = String(digits);
+    if (!formatterCache[key]) {
+      formatterCache[key] = new Intl.NumberFormat('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+    }
+    return formatterCache[key].format(value);
+  }
+  function fmtTrim(value, maxDigits) {
+    return value.toLocaleString('en-US', { maximumFractionDigits: maxDigits === undefined ? 2 : maxDigits });
+  }
+  function fmtPrice(value) {
+    // up to 4 decimals, trailing zeros stripped: 1500 -> "1,500", 0.35 -> "0.35"
+    return fmt(value, 4).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
+  }
+  function costDigits(value) { return Math.abs(value) < 100 ? 2 : 0; }
+  function moneyText(value, currency, digits) {
+    var d = digits === undefined ? costDigits(value) : digits;
+    if (currency === 'USD') return '$' + fmt(value, d);
+    if (currency === 'EUR') return '€' + fmt(value, d);
+    return fmt(value, d) + ' ' + currency;
+  }
+  function compactMoney(value, currency) {
+    var abs = Math.abs(value);
+    var text;
+    if (abs >= 1e9) text = (value / 1e9).toLocaleString('en-US', { maximumFractionDigits: 2 }) + 'B';
+    else if (abs >= 1e6) text = (value / 1e6).toLocaleString('en-US', { maximumFractionDigits: 2 }) + 'M';
+    else if (abs >= 1e3) text = (value / 1e3).toLocaleString('en-US', { maximumFractionDigits: 1 }) + 'k';
+    else text = value.toLocaleString('en-US', { maximumFractionDigits: Math.abs(value) < 100 ? 2 : 0 });
+    if (currency === 'USD') return '$' + text;
+    if (currency === 'EUR') return '€' + text;
+    return text + ' ' + currency;
+  }
+  function el(id) { return document.getElementById(id); }
+  function setText(id, text) {
+    var node = el(id);
+    if (node) node.textContent = text;
+  }
+  function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
+
+  /* ======================================================================
+     3. STATE + INPUT BINDING
+     ====================================================================== */
+
+  var DEFAULTS = {
+    pressure: 7.0,
+    orifice: 3.0,
+    cd: 0.70,
+    count: 1,
+    hours: 8000,
+    eff: 80.0,   // percent in the UI, converted to 0.80 for the engine
+    lhv: 36.0,
+    price: 1500,
+    currency: 'IRT'
+  };
+  var state = {
+    pressure: DEFAULTS.pressure,
+    orifice: DEFAULTS.orifice,
+    cd: DEFAULTS.cd,
+    count: DEFAULTS.count,
+    hours: DEFAULTS.hours,
+    eff: DEFAULTS.eff,
+    lhv: DEFAULTS.lhv,
+    price: DEFAULTS.price,
+    currency: DEFAULTS.currency
+  };
+
+  var FIELDS = {
+    pressure: { slider: 'pressure-range', num: 'pressure-num', err: 'pressure-error', min: 0, max: 25, sliderMin: 0, sliderMax: 25, int: false, msg: 'P₁ must be between 0 and 25 bar(g).' },
+    orifice: { slider: 'orifice-range', num: 'orifice-num', err: 'orifice-error', min: 0.0001, max: 1000, sliderMin: 0.5, sliderMax: 12, int: false, msg: 'Orifice diameter must be greater than 0 mm.' },
+    cd: { slider: 'cd-range', num: 'cd-num', err: 'cd-error', min: 0.0001, max: 1, sliderMin: 0.5, sliderMax: 1, int: false, msg: 'C_d must be greater than 0 and at most 1.' },
+    count: { slider: 'count-range', num: 'count-num', err: 'count-error', min: 1, max: 999999, sliderMin: 1, sliderMax: 20, int: true, msg: 'Trap count must be a whole number ≥ 1.' },
+    hours: { slider: 'hours-range', num: 'hours-num', err: 'hours-error', min: 0.0001, max: 8760, sliderMin: 100, sliderMax: 8760, int: false, msg: 'Hours must be greater than 0 and at most 8,760.' },
+    eff: { slider: 'eff-range', num: 'eff-num', err: 'eff-error', min: 0.0001, max: 100, sliderMin: 40, sliderMax: 100, int: false, msg: 'Boiler efficiency must be greater than 0 and at most 100 %.' },
+    lhv: { slider: 'lhv-range', num: 'lhv-num', err: 'lhv-error', min: 0.0001, max: 1000, sliderMin: 10, sliderMax: 60, int: false, msg: 'Fuel LHV must be greater than 0 MJ/m³.' }
+  };
+
+  function isValidValue(cfg, v) {
+    if (!isFinite(v)) return false;
+    if (v < cfg.min || v > cfg.max) return false;
+    if (cfg.int && Math.round(v) !== v) return false;
+    return true;
+  }
+  function inputText(cfg, v) {
+    if (cfg.int) return String(Math.round(v));
+    return String(Math.round(v * 1e6) / 1e6);
+  }
+  function showFieldError(cfg, message) {
+    var input = el(cfg.num);
+    var err = el(cfg.err);
+    input.classList.add('invalid');
+    input.setAttribute('aria-invalid', 'true');
+    err.textContent = message;
+    err.classList.add('show');
+  }
+  function clearFieldError(cfg) {
+    var input = el(cfg.num);
+    var err = el(cfg.err);
+    input.classList.remove('invalid');
+    input.removeAttribute('aria-invalid');
+    err.textContent = '';
+    err.classList.remove('show');
+  }
+  function syncField(key, cfg) {
+    el(cfg.num).value = inputText(cfg, state[key]);
+    el(cfg.slider).value = String(clamp(state[key], cfg.sliderMin, cfg.sliderMax));
+    clearFieldError(cfg);
+  }
+
+  function bindField(key, cfg) {
+    var slider = el(cfg.slider);
+    var num = el(cfg.num);
+    slider.addEventListener('input', function () {
+      var v = parseFloat(slider.value);
+      if (isValidValue(cfg, v)) {
+        state[key] = v;
+        el(cfg.num).value = inputText(cfg, v);
+        clearFieldError(cfg);
+        recalc();
+      }
+    });
+    num.addEventListener('input', function () {
+      var raw = num.value.trim();
+      if (raw === '') { showFieldError(cfg, cfg.msg); return; }
+      var v = Number(raw);
+      if (!isValidValue(cfg, v)) { showFieldError(cfg, cfg.msg); return; }
+      clearFieldError(cfg);
+      state[key] = cfg.int ? Math.round(v) : v;
+      slider.value = String(clamp(state[key], cfg.sliderMin, cfg.sliderMax));
+      recalc();
+    });
+    num.addEventListener('blur', function () {
+      var raw = num.value.trim();
+      var v = Number(raw);
+      if (raw === '' || !isValidValue(cfg, v)) {
+        syncField(key, cfg); // restore the last valid value
+      }
+    });
+  }
+
+  function bindPrice() {
+    var input = el('price-num');
+    var err = el('price-error');
+    input.addEventListener('input', function () {
+      var raw = input.value.trim();
+      if (raw === '') {
+        input.classList.remove('invalid');
+        err.textContent = '';
+        err.classList.remove('show');
+        state.price = null;
+        recalc();
+        return;
+      }
+      var v = Number(raw);
+      if (!isFinite(v) || v < 0) {
+        input.classList.add('invalid');
+        err.textContent = 'Fuel price must be a number ≥ 0 (leave empty to hide the cost).';
+        err.classList.add('show');
+        return;
+      }
+      input.classList.remove('invalid');
+      err.textContent = '';
+      err.classList.remove('show');
+      state.price = v;
+      recalc();
+    });
+    input.addEventListener('blur', function () {
+      input.classList.remove('invalid');
+      err.textContent = '';
+      err.classList.remove('show');
+      input.value = state.price === null ? '' : inputText({ int: false }, state.price);
+    });
+  }
+
+  function bindCurrency() {
+    el('currency-select').addEventListener('change', function (event) {
+      state.currency = event.target.value;
+      recalc();
+    });
+  }
+
+  function applyStateToInputs() {
+    Object.keys(FIELDS).forEach(function (key) { syncField(key, FIELDS[key]); });
+    el('price-num').value = state.price === null ? '' : inputText({ int: false }, state.price);
+    el('currency-select').value = state.currency;
+  }
+
+  /* ======================================================================
+     4. KPI STRIP
+     ====================================================================== */
+
+  function renderKpis(r) {
+    setText('kpi-steam', fmt(r.steam_loss_kg_per_h, 2));
+    setText('kpi-steam-sub', fmt(r.steam_loss_ton_per_year, 1) + ' t/yr @ ' + fmt(r.operating_hours_per_year, 0) + ' h/yr');
+
+    setText('kpi-thermal', fmt(r.thermal_loss_kw, 2));
+    setText('kpi-thermal-sub', fmt(r.energy_loss_gj_per_year, 1) + ' GJ/yr · h_fg ' + fmt(r.latent_heat_kj_per_kg, 1) + ' kJ/kg');
+
+    setText('kpi-fuel', fmt(r.fuel_waste_m3_per_year, 0));
+    setText('kpi-fuel-sub', 'η ' + fmtTrim(r.boiler_efficiency * 100, 2) + '% · LHV ' + fmtTrim(r.fuel_lhv_mj_per_m3, 2) + ' MJ/m³');
+
+    if (r.annual_cost !== null) {
+      var d = costDigits(r.annual_cost);
+      if (r.currency === 'USD' || r.currency === 'EUR') {
+        setText('kpi-cost', (r.currency === 'USD' ? '$' : '€') + fmt(r.annual_cost, d));
+        setText('kpi-cost-unit', '/yr');
+      } else {
+        setText('kpi-cost', fmt(r.annual_cost, d));
+        setText('kpi-cost-unit', r.currency + '/yr');
+      }
+      setText('kpi-cost-sub', 'at ' + fmtPrice(r.fuel_price_per_m3) + ' ' + r.currency + '/m³ · ' + fmt(r.operating_hours_per_year, 0) + ' h/yr');
+    } else {
+      setText('kpi-cost', '—');
+      setText('kpi-cost-unit', '');
+      setText('kpi-cost-sub', 'Enter a fuel price per m³ to value the loss');
+    }
+  }
+
+  /* ======================================================================
+     5. LIVE SVG SCHEMATIC
+     ====================================================================== */
+
+  var GAUGE_CX = 232, GAUGE_CY = 122, NOZZLE_CX = 448, NOZZLE_CY = 258;
+
+  function buildGauge() {
+    var ticks = [];
+    for (var i = 0; i <= 25; i++) {
+      var major = i % 5 === 0;
+      var angle = (-120 + 240 * (i / 25)) * Math.PI / 180;
+      var rOuter = 43;
+      var rInner = major ? 34.5 : 38.5;
+      var x1 = GAUGE_CX + rOuter * Math.sin(angle);
+      var y1 = GAUGE_CY - rOuter * Math.cos(angle);
+      var x2 = GAUGE_CX + rInner * Math.sin(angle);
+      var y2 = GAUGE_CY - rInner * Math.cos(angle);
+      ticks.push('<line x1="' + x1.toFixed(2) + '" y1="' + y1.toFixed(2) + '" x2="' + x2.toFixed(2) + '" y2="' + y2.toFixed(2) +
+        '" stroke="' + (major ? '#0B3238' : '#7A8B8C') + '" stroke-width="' + (major ? '1.8' : '0.8') + '" stroke-linecap="round"/>');
+      if (major) {
+        var rLabel = 27.5;
+        var lx = GAUGE_CX + rLabel * Math.sin(angle);
+        var ly = GAUGE_CY - rLabel * Math.cos(angle);
+        ticks.push('<text x="' + lx.toFixed(2) + '" y="' + ly.toFixed(2) + '" text-anchor="middle" dominant-baseline="central" font-size="7.5" font-weight="700" fill="#0B3238" font-family="ui-monospace, Consolas, monospace">' + i + '</text>');
+      }
+    }
+    el('gauge-ticks').innerHTML = ticks.join('');
+  }
+
+  function nozzleGap(dMm) {
+    var t = clamp((dMm - 0.5) / 11.5, 0, 1.2);
+    if (t > 1) t = 1;
+    return 3 + 21 * Math.sqrt(t); // visual throat opening in px (3 .. 24)
+  }
+
+  function updateNozzle(dMm) {
+    var g = nozzleGap(dMm);
+    var half = g / 2;
+    el('nozzle-left').setAttribute('points', '392,232 414,232 ' + (NOZZLE_CX - half).toFixed(2) + ',' + NOZZLE_CY + ' 414,284 392,284');
+    el('nozzle-right').setAttribute('points', '504,232 482,232 ' + (NOZZLE_CX + half).toFixed(2) + ',' + NOZZLE_CY + ' 482,284 504,284');
+    el('nozzle-face-left').setAttribute('points', '414,232 ' + (NOZZLE_CX - half).toFixed(2) + ',' + NOZZLE_CY + ' 414,284');
+    el('nozzle-face-right').setAttribute('points', '482,232 ' + (NOZZLE_CX + half).toFixed(2) + ',' + NOZZLE_CY + ' 482,284');
+    return g;
+  }
+
+  function plumePath(x0, x1, amp, y) {
+    var seg = 44;
+    var d = 'M ' + x0.toFixed(1) + ' ' + y;
+    var x = x0;
+    var dir = -1;
+    while (x < x1 - 0.5) {
+      var nx = Math.min(x + seg, x1);
+      var span = nx - x;
+      var cy = y + dir * amp;
+      d += ' C ' + (x + span * 0.28).toFixed(1) + ' ' + cy.toFixed(1) + ', ' + (x + span * 0.72).toFixed(1) + ' ' + cy.toFixed(1) + ', ' + nx.toFixed(1) + ' ' + y;
+      x = nx;
+      dir = -dir;
+    }
+    return d;
+  }
+
+  function flowIntensity(kgh) {
+    var v = Math.max(kgh, 1e-9);
+    var lo = Math.log(0.5) / Math.LN10;
+    var hi = Math.log(3000) / Math.LN10;
+    return clamp((Math.log(v) / Math.LN10 - lo) / (hi - lo), 0, 1);
+  }
+
+  function renderSchematic(r) {
+    var p = r.pressure_barg;
+    var angle = -120 + 240 * (p / 25);
+    el('gauge-needle').setAttribute('transform', 'rotate(' + angle.toFixed(2) + ' ' + GAUGE_CX + ' ' + GAUGE_CY + ')');
+    setText('gauge-readout', 'P₁ = ' + fmt(p, 2) + ' bar(g)');
+
+    var gap = updateNozzle(r.orifice_mm);
+    var intensity = flowIntensity(r.steam_loss_kg_per_h);
+    var x0 = NOZZLE_CX + gap / 2;
+    var amp = 3.5 + 10 * intensity;
+    var d = plumePath(x0, 860, amp, NOZZLE_CY);
+    el('plume-glow').setAttribute('d', d);
+    el('plume-core').setAttribute('d', d);
+    el('plume-flow').setAttribute('d', d);
+    el('plume-glow').setAttribute('stroke-width', (8 + 26 * intensity).toFixed(1));
+    el('plume-glow').setAttribute('opacity', (0.22 + 0.5 * intensity).toFixed(2));
+    el('plume-core').setAttribute('stroke-width', (1.8 + 9.5 * intensity).toFixed(1));
+    el('plume-flow').setAttribute('stroke-width', (0.8 + 2.8 * intensity).toFixed(1));
+    el('plume-flow').style.animationDuration = (1.7 - 1.25 * intensity).toFixed(2) + 's';
+    el('throat-glow').setAttribute('r', (10 + 20 * intensity).toFixed(1));
+    el('throat-glow').setAttribute('opacity', (0.25 + 0.55 * intensity).toFixed(2));
+
+    setText('ann-hfg', 'h_fg = ' + fmt(r.latent_heat_kj_per_kg, 1) + ' kJ/kg');
+    setText('ann-mdot', 'ṁ = ' + fmt(r.steam_loss_kg_per_h, 2) + ' kg/h');
+    setText('ann-q', 'Q = ' + fmt(r.thermal_loss_kw, 2) + ' kW');
+    setText('ann-eta', 'η_boiler = ' + fmtTrim(r.boiler_efficiency * 100, 1) + ' %');
+    setText('ann-fuel', 'Natural gas · LHV ' + fmtTrim(r.fuel_lhv_mj_per_m3, 2) + ' MJ/m³');
+    setText('ann-orifice', 'Orifice d = ' + fmt(r.orifice_mm, 2) + ' mm · A = ' + fmt(r.orifice_area_mm2, 3) + ' mm²');
+    setText('ann-inlet', 'Inlet steam header · saturated steam · P₁ = ' + fmt(r.pressure_barg, 2) + ' bar(g)');
+    setText('ann-trap-sub', (r.trap_count > 1 ? '× ' + r.trap_count + ' identical traps' : 'single trap') + ' · steam escapes the worn seat');
+  }
+
+  /* ======================================================================
+     6. ORIFICE SENSITIVITY CHART (3 / 5 / 8 mm)
+     ====================================================================== */
+
+  var CHART_SIZES = [3, 5, 8];
+
+  function renderComparison(r) {
+    var hasPrice = r.fuel_price_per_m3 !== null && r.fuel_price_per_m3 !== undefined;
+    var rows = CHART_SIZES.map(function (d) {
+      var calc = calculateTrapLoss({
+        pressure_barg: r.pressure_barg,
+        orifice_mm: d,
+        discharge_coeff: r.discharge_coeff,
+        operating_hours_per_year: r.operating_hours_per_year,
+        boiler_efficiency: r.boiler_efficiency,
+        fuel_lhv_mj_per_m3: r.fuel_lhv_mj_per_m3,
+        fuel_price_per_m3: r.fuel_price_per_m3,
+        currency: r.currency,
+        trap_count: r.trap_count
+      });
+      return { d: d, calc: calc, selected: Math.abs(r.orifice_mm - d) < 0.05 };
+    });
+
+    var maxSteam = Math.max.apply(null, rows.map(function (x) { return x.calc.steam_loss_ton_per_year; }));
+    var maxCost = hasPrice ? Math.max.apply(null, rows.map(function (x) { return x.calc.annual_cost; })) : 0;
+
+    var baseline = 252, maxH = 168, top = baseline - maxH; // 84
+    var centers = [200, 460, 720];
+    var parts = [];
+
+    parts.push('<defs>' +
+      '<linearGradient id="barTeal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1F6572"/><stop offset="1" stop-color="#0B3238"/></linearGradient>' +
+      '<linearGradient id="barOrange" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#EA8653"/><stop offset="1" stop-color="#D95D24"/></linearGradient>' +
+      '</defs>');
+
+    // legend
+    parts.push('<rect x="60" y="24" width="13" height="13" rx="3" fill="url(#barTeal)"/>');
+    parts.push('<text x="80" y="35" class="chart-legend">Steam loss (t/yr) — own scale</text>');
+    if (hasPrice) {
+      parts.push('<rect x="278" y="24" width="13" height="13" rx="3" fill="url(#barOrange)"/>');
+      parts.push('<text x="298" y="35" class="chart-legend">Annual cost (' + r.currency + '/yr) — own scale</text>');
+    }
+    parts.push('<text x="860" y="35" text-anchor="end" class="chart-legend">' + (hasPrice ? 'each series scaled to its own maximum' : 'enter a fuel price to add the annual-cost bars') + '</text>');
+
+    // baseline
+    parts.push('<line x1="70" y1="' + baseline + '" x2="870" y2="' + baseline + '" stroke="#0B3238" stroke-width="1.5"/>');
+
+    rows.forEach(function (row, i) {
+      var cx = centers[i];
+      var rr = row.calc;
+      if (row.selected) {
+        parts.push('<rect x="' + (cx - 96) + '" y="42" width="192" height="254" rx="14" fill="#FBF3DF" stroke="#E5A93B" stroke-width="2"/>');
+        parts.push('<rect x="' + (cx - 42) + '" y="16" width="84" height="20" rx="10" fill="#0B3238"/>');
+        parts.push('<text x="' + cx + '" y="29.5" text-anchor="middle" class="chart-chip">SELECTED</text>');
+      }
+
+      var bw = 52;
+      var steamX = hasPrice ? cx - 62 : cx - bw / 2;
+      var costX = cx + 10;
+      var steamH = Math.max(2, maxH * (rr.steam_loss_ton_per_year / maxSteam));
+      var steamY = baseline - steamH;
+      parts.push('<rect x="' + steamX + '" y="' + steamY.toFixed(1) + '" width="' + bw + '" height="' + steamH.toFixed(1) + '" rx="5" fill="url(#barTeal)"/>');
+      parts.push('<text x="' + (steamX + bw / 2) + '" y="' + (steamY - 7).toFixed(1) + '" text-anchor="middle" class="chart-val">' + fmtTrim(rr.steam_loss_ton_per_year, 1) + '</text>');
+
+      if (hasPrice) {
+        var costH = maxCost > 0 ? Math.max(2, maxH * (rr.annual_cost / maxCost)) : 2;
+        var costY = baseline - costH;
+        parts.push('<rect x="' + costX + '" y="' + costY.toFixed(1) + '" width="' + bw + '" height="' + costH.toFixed(1) + '" rx="5" fill="url(#barOrange)"/>');
+        parts.push('<text x="' + (costX + bw / 2) + '" y="' + (costY - 7).toFixed(1) + '" text-anchor="middle" class="chart-val-cost">' + compactMoney(rr.annual_cost, rr.currency) + '</text>');
+      }
+
+      parts.push('<text x="' + cx + '" y="' + (baseline + 24) + '" text-anchor="middle" class="chart-x">Ø ' + row.d + ' mm</text>');
+      var sub = fmtTrim(rr.steam_loss_ton_per_year, 1) + ' t/yr' + (hasPrice ? ' · ' + compactMoney(rr.annual_cost, rr.currency) + '/yr' : '');
+      parts.push('<text x="' + cx + '" y="' + (baseline + 41) + '" text-anchor="middle" class="chart-sub">' + sub + '</text>');
+    });
+
+    el('compare-chart').innerHTML = parts.join('');
+
+    var caption = 'At P₁ = ' + fmt(r.pressure_barg, 2) + ' bar(g), C_d = ' + fmt(r.discharge_coeff, 2) +
+      ', η = ' + fmtTrim(r.boiler_efficiency * 100, 2) + '%, LHV ' + fmtTrim(r.fuel_lhv_mj_per_m3, 2) + ' MJ/m³, ' +
+      r.trap_count + ' trap' + (r.trap_count > 1 ? 's' : '') + ', ' + fmt(r.operating_hours_per_year, 0) + ' h/yr' +
+      (hasPrice ? ', fuel ' + fmtPrice(r.fuel_price_per_m3) + ' ' + r.currency + '/m³' : '') +
+      ' — the same plant re-run with 3, 5 and 8 mm seat orifices. The gold frame marks your current selection.';
+    var exact = rows.some(function (x) { return x.selected; });
+    if (!exact) caption += ' (Current orifice ' + fmtTrim(r.orifice_mm, 2) + ' mm is not one of the 3 / 5 / 8 mm benchmark sizes.)';
+    setText('compare-caption', caption);
+  }
+
+  /* ======================================================================
+     7. CALCULATION BASIS (live substituted numbers)
+     ====================================================================== */
+
+  function renderBasis(r) {
+    var info = latentHeatInfo(r.pressure_bar_abs);
+    el('basis-eq1').innerHTML = '= 0.52444 × ' + fmt(r.discharge_coeff, 3) + ' × ' + fmt(r.orifice_area_mm2, 3) +
+      ' mm² × ' + fmt(r.pressure_bar_abs, 5) + ' bar = <b>' + fmt(r.steam_per_trap_kg_per_h, 2) + ' kg/h</b> per trap';
+    el('basis-eq1b').innerHTML = '× ' + r.trap_count + ' identical trap' + (r.trap_count > 1 ? 's' : '') + ' → <b>' +
+      fmt(r.steam_loss_kg_per_h, 2) + ' kg/h</b> → <b>' + fmt(r.steam_loss_ton_per_year, 1) + ' t/yr</b> at ' +
+      fmt(r.operating_hours_per_year, 0) + ' h/yr';
+
+    var hfgText;
+    if (info.interpolated) {
+      hfgText = 'h_fg(' + fmt(r.pressure_bar_abs, 4) + ' bar abs) — interpolated between ' + fmt(info.p1, 5) + ' bar → ' +
+        fmt(info.h1, 1) + ' and ' + fmt(info.p2, 5) + ' bar → ' + fmt(info.h2, 1) + ' kJ/kg = <b>' + fmt(r.latent_heat_kj_per_kg, 2) + ' kJ/kg</b>';
+    } else {
+      hfgText = 'h_fg(' + fmt(r.pressure_bar_abs, 5) + ' bar abs) — IAPWS-95 table point = <b>' + fmt(r.latent_heat_kj_per_kg, 1) + ' kJ/kg</b>';
+    }
+    el('basis-eq2').innerHTML = hfgText;
+    el('basis-eq2b').innerHTML = 'Q = ' + fmt(r.steam_loss_kg_per_h, 2) + ' × ' + fmt(r.latent_heat_kj_per_kg, 1) + ' / 3600 = <b>' +
+      fmt(r.thermal_loss_kw, 2) + ' kW</b><br>E = ' + fmt(r.steam_loss_kg_per_h, 2) + ' × ' + fmt(r.latent_heat_kj_per_kg, 1) + ' × ' +
+      fmt(r.operating_hours_per_year, 0) + ' / 10⁶ = <b>' + fmt(r.energy_loss_gj_per_year, 1) + ' GJ/yr</b>';
+
+    el('basis-eq3').innerHTML = 'V_fuel = ' + fmt(r.energy_loss_gj_per_year, 2) + ' GJ/yr × 1000 / (' + fmt(r.boiler_efficiency, 2) + ' × ' +
+      fmt(r.fuel_lhv_mj_per_m3, 2) + ' MJ/m³) = <b>' + fmt(r.fuel_waste_m3_per_year, 0) + ' m³/yr</b>';
+
+    if (r.annual_cost !== null) {
+      el('basis-eq3b').innerHTML = 'Cost = ' + fmt(r.fuel_waste_m3_per_year, 0) + ' m³/yr × ' + fmtPrice(r.fuel_price_per_m3) + ' ' +
+        r.currency + '/m³ = <b>' + moneyText(r.annual_cost, r.currency) + '/yr</b>';
+    } else {
+      el('basis-eq3b').textContent = 'Cost = not calculated (no fuel price entered)';
+    }
+  }
+
+  /* ======================================================================
+     8. BATCH AUDIT — CSV parsing, table, totals, export
+     ====================================================================== */
+
+  var COLUMN_ALIASES = {
+    tag: ['tag', 'trap', 'id'],
+    location: ['location', 'area', 'service', 'description'],
+    notes: ['notes', 'note', 'remark', 'remarks'],
+    pressure_barg: ['pressure_barg', 'pressure', 'pressure_bar_g'],
+    orifice_mm: ['orifice_mm', 'orifice', 'orifice_diameter_mm', 'seat_mm'],
+    discharge_coeff: ['discharge_coeff', 'cd', 'coefficient'],
+    trap_count: ['trap_count', 'count', 'traps'],
+    operating_hours_per_year: ['operating_hours_per_year', 'hours', 'operating_hours', 'hours_per_year'],
+    boiler_efficiency: ['boiler_efficiency', 'eff', 'efficiency'],
+    fuel_lhv_mj_per_m3: ['fuel_lhv_mj_per_m3', 'lhv', 'fuel_lhv'],
+    fuel_price_per_m3: ['fuel_price_per_m3', 'price', 'fuel_price'],
+    currency: ['currency']
+  };
+
+  // The built-in illustrative audit — identical rows to examples/sample_audit.csv
+  var SAMPLE_AUDIT_ROWS = [
+    { tag: 'ST-01', location: 'Main steam header', pressure_barg: '7.0', orifice_mm: '3.0', trap_count: '1', operating_hours_per_year: '8000', notes: 'Illustrative data only - fictional trap' },
+    { tag: 'ST-02', location: 'Heat exchanger E-101', pressure_barg: '4.0', orifice_mm: '2.5', trap_count: '1', operating_hours_per_year: '8000', notes: 'Illustrative data only - fictional trap' },
+    { tag: 'ST-03', location: 'Dryer drum', pressure_barg: '10.0', orifice_mm: '4.0', trap_count: '2', operating_hours_per_year: '7500', notes: 'Illustrative data only - two identical traps' },
+    { tag: 'ST-04', location: 'Laundry line', pressure_barg: '3.0', orifice_mm: '2.0', trap_count: '1', operating_hours_per_year: '6000', notes: 'Illustrative data only - fictional trap' },
+    { tag: 'ST-05', location: 'Autoclave', pressure_barg: '15.0', orifice_mm: '3.5', trap_count: '1', operating_hours_per_year: '8000', notes: 'Illustrative data only - fictional trap' }
+  ];
+
+  var BATCH_COLUMNS = [
+    { key: 'tag', label: 'Tag', type: 'text' },
+    { key: 'location', label: 'Location', type: 'text' },
+    { key: 'pressure_barg', label: 'bar(g)', type: 'num', digits: 2 },
+    { key: 'orifice_mm', label: 'mm', type: 'num', digits: 2 },
+    { key: 'trap_count', label: 'Traps', type: 'int' },
+    { key: 'steam_loss_kg_per_h', label: 'Steam kg/h', type: 'num', digits: 2 },
+    { key: 'steam_loss_ton_per_year', label: 'Steam t/yr', type: 'num', digits: 1 },
+    { key: 'thermal_loss_kw', label: 'Thermal kW', type: 'num', digits: 2 },
+    { key: 'energy_loss_gj_per_year', label: 'Energy GJ/yr', type: 'num', digits: 1 },
+    { key: 'fuel_waste_m3_per_year', label: 'Fuel m³/yr', type: 'num', digits: 0 },
+    { key: 'annual_cost', label: 'Cost / yr', type: 'cost' }
+  ];
+
+  var CSV_EXPORT_COLUMNS = ['tag', 'location', 'pressure_barg', 'orifice_mm', 'discharge_coeff', 'trap_count',
+    'operating_hours_per_year', 'boiler_efficiency', 'fuel_lhv_mj_per_m3', 'fuel_price_per_m3', 'currency',
+    'latent_heat_kj_per_kg', 'steam_loss_kg_per_h', 'steam_loss_ton_per_year', 'thermal_loss_kw',
+    'energy_loss_gj_per_year', 'fuel_waste_m3_per_year', 'annual_cost'];
+
+  var batchRecords = null;
+  var batchSource = '';
+  var batchSort = { key: 'tag', dir: 1 };
+  var lastBatch = { items: [], totals: null, error: null };
+
+  function parseCsv(text) {
+    var clean = String(text).replace(/^\uFEFF/, '');
+    var rows = [];
+    var row = [];
+    var field = '';
+    var inQuotes = false;
+    for (var i = 0; i < clean.length; i++) {
+      var ch = clean.charAt(i);
+      if (inQuotes) {
+        if (ch === '"') {
+          if (clean.charAt(i + 1) === '"') { field += '"'; i++; } else { inQuotes = false; }
+        } else {
+          field += ch;
+        }
+      } else if (ch === '"') {
+        inQuotes = true;
+      } else if (ch === ',') {
+        row.push(field); field = '';
+      } else if (ch === '\n') {
+        row.push(field); rows.push(row); row = []; field = '';
+      } else if (ch === '\r') {
+        if (clean.charAt(i + 1) !== '\n') { row.push(field); rows.push(row); row = []; field = ''; }
+      } else {
+        field += ch;
+      }
+    }
+    if (field !== '' || row.length > 0) { row.push(field); rows.push(row); }
+    return rows.filter(function (r) {
+      return r.some(function (c) { return String(c).trim() !== ''; });
+    });
+  }
+
+  function csvTextToRecords(text) {
+    var rows = parseCsv(text);
+    if (rows.length < 1) throw new Error('the file is empty');
+    var headers = rows[0].map(function (h) { return String(h).trim(); });
+    if (rows.length < 2) throw new Error('the CSV has a header but no data rows');
+    var records = [];
+    for (var r = 1; r < rows.length; r++) {
+      var cells = rows[r];
+      var record = {};
+      var hasValue = false;
+      for (var c = 0; c < headers.length; c++) {
+        if (!headers[c]) continue;
+        var value = c < cells.length ? String(cells[c]).trim() : '';
+        if (value !== '') { record[headers[c]] = value; hasValue = true; }
+      }
+      if (hasValue) records.push(record);
+    }
+    if (records.length === 0) throw new Error('the CSV has a header but no data rows');
+    return records;
+  }
+
+  function normalizeRow(raw) {
+    var lowered = {};
+    Object.keys(raw).forEach(function (key) {
+      lowered[String(key).trim().toLowerCase()] = raw[key];
+    });
+    var out = {};
+    Object.keys(COLUMN_ALIASES).forEach(function (canonical) {
+      var aliases = COLUMN_ALIASES[canonical];
+      for (var i = 0; i < aliases.length; i++) {
+        var alias = aliases[i];
+        if (Object.prototype.hasOwnProperty.call(lowered, alias) && lowered[alias] !== null && lowered[alias] !== undefined) {
+          var value = String(lowered[alias]).trim();
+          if (value !== '') out[canonical] = value;
+          break;
+        }
+      }
+    });
+    return out;
+  }
+
+  function computeBatchItems(records) {
+    var items = [];
+    for (var i = 0; i < records.length; i++) {
+      var row = normalizeRow(records[i]);
+      var rowNumber = i + 2;
+      if (Object.keys(row).length === 0) continue;
+      if (!Object.prototype.hasOwnProperty.call(row, 'pressure_barg') || !Object.prototype.hasOwnProperty.call(row, 'orifice_mm')) {
+        throw new Error('CSV row ' + rowNumber + ": both 'pressure_barg' and 'orifice_mm' are required");
+      }
+      var pick = function (key, fallback) { return row[key] !== undefined ? row[key] : fallback; };
+      var result;
+      try {
+        result = calculateTrapLoss({
+          pressure_barg: pick('pressure_barg', state.pressure),
+          orifice_mm: pick('orifice_mm', state.orifice),
+          discharge_coeff: pick('discharge_coeff', state.cd),
+          operating_hours_per_year: pick('operating_hours_per_year', state.hours),
+          boiler_efficiency: pick('boiler_efficiency', state.eff / 100.0),
+          fuel_lhv_mj_per_m3: pick('fuel_lhv_mj_per_m3', state.lhv),
+          fuel_price_per_m3: row.fuel_price_per_m3 !== undefined ? row.fuel_price_per_m3 : state.price,
+          currency: pick('currency', state.currency),
+          trap_count: pick('trap_count', state.count)
+        });
+      } catch (err) {
+        throw new Error('CSV row ' + rowNumber + ': ' + err.message);
+      }
+      items.push({
+        tag: row.tag || ('row-' + rowNumber),
+        location: row.location || '',
+        notes: row.notes || '',
+        result: result
+      });
+    }
+    return items;
+  }
+
+  function summarizeBatch(items) {
+    var totals = {
+      rows: items.length, trap_count: 0,
+      steam_loss_kg_per_h: 0, steam_loss_ton_per_year: 0, thermal_loss_kw: 0,
+      energy_loss_gj_per_year: 0, fuel_waste_m3_per_year: 0,
+      annual_cost: null, currency: null
+    };
+    items.forEach(function (item) {
+      var r = item.result;
+      totals.trap_count += r.trap_count;
+      totals.steam_loss_kg_per_h += r.steam_loss_kg_per_h;
+      totals.steam_loss_ton_per_year += r.steam_loss_ton_per_year;
+      totals.thermal_loss_kw += r.thermal_loss_kw;
+      totals.energy_loss_gj_per_year += r.energy_loss_gj_per_year;
+      totals.fuel_waste_m3_per_year += r.fuel_waste_m3_per_year;
+      if (r.annual_cost !== null) {
+        totals.annual_cost = (totals.annual_cost === null ? 0 : totals.annual_cost) + r.annual_cost;
+        if (totals.currency === null) totals.currency = r.currency;
+      }
+    });
+    return totals;
+  }
+
+  function showBatchFileError(message) {
+    var box = el('batch-error');
+    box.hidden = false;
+    box.textContent = message;
+  }
+  function hideBatchError() {
+    var box = el('batch-error');
+    box.hidden = true;
+    box.textContent = '';
+  }
+
+  function flatRow(item) {
+    var r = item.result;
+    return {
+      tag: item.tag, location: item.location, notes: item.notes,
+      pressure_barg: r.pressure_barg, orifice_mm: r.orifice_mm, discharge_coeff: r.discharge_coeff,
+      trap_count: r.trap_count, operating_hours_per_year: r.operating_hours_per_year,
+      boiler_efficiency: r.boiler_efficiency, fuel_lhv_mj_per_m3: r.fuel_lhv_mj_per_m3,
+      latent_heat_kj_per_kg: r.latent_heat_kj_per_kg,
+      steam_loss_kg_per_h: r.steam_loss_kg_per_h, steam_loss_ton_per_year: r.steam_loss_ton_per_year,
+      thermal_loss_kw: r.thermal_loss_kw, energy_loss_gj_per_year: r.energy_loss_gj_per_year,
+      fuel_waste_m3_per_year: r.fuel_waste_m3_per_year,
+      fuel_price_per_m3: r.fuel_price_per_m3, annual_cost: r.annual_cost, currency: r.currency
+    };
+  }
+
+  function sortBatchItems(items) {
+    var key = batchSort.key;
+    var dir = batchSort.dir;
+    var col = null;
+    BATCH_COLUMNS.forEach(function (c) { if (c.key === key) col = c; });
+    return items.slice().sort(function (a, b) {
+      var va = a[key];
+      var vb = b[key];
+      if (col && col.type === 'text') return dir * String(va).localeCompare(String(vb));
+      if (va === null && vb === null) return 0;
+      if (va === null) return 1;
+      if (vb === null) return -1;
+      return dir * (va - vb);
+    });
+  }
+
+  function renderBatchTable(items, totals) {
+    var table = el('batch-table');
+    table.innerHTML = '';
+
+    var thead = document.createElement('thead');
+    var headRow = document.createElement('tr');
+    BATCH_COLUMNS.forEach(function (col) {
+      var th = document.createElement('th');
+      if (col.type === 'text') th.className = 'text';
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'sort-btn';
+      var label = document.createElement('span');
+      label.textContent = col.label;
+      btn.appendChild(label);
+      if (batchSort.key === col.key) {
+        var arrow = document.createElement('span');
+        arrow.className = 'sort-arrow';
+        arrow.textContent = batchSort.dir > 0 ? '▲' : '▼';
+        btn.appendChild(arrow);
+        th.setAttribute('aria-sort', batchSort.dir > 0 ? 'ascending' : 'descending');
+      } else {
+        th.setAttribute('aria-sort', 'none');
+      }
+      btn.addEventListener('click', function () {
+        if (batchSort.key === col.key) {
+          batchSort.dir = -batchSort.dir;
+        } else {
+          batchSort.key = col.key;
+          batchSort.dir = col.type === 'text' ? 1 : -1;
+        }
+        renderBatch();
+      });
+      th.appendChild(btn);
+      headRow.appendChild(th);
+    });
+    thead.appendChild(headRow);
+    table.appendChild(thead);
+
+    var tbody = document.createElement('tbody');
+    sortBatchItems(items).forEach(function (item) {
+      var flat = flatRow(item);
+      var tr = document.createElement('tr');
+      BATCH_COLUMNS.forEach(function (col) {
+        var td = document.createElement('td');
+        if (col.type === 'text') {
+          td.className = 'text';
+          var text = flat[col.key];
+          td.textContent = text === '' || text === null || text === undefined ? '—' : String(text);
+          if (item.notes) td.title = item.notes;
+        } else if (col.type === 'int') {
+          td.textContent = fmt(flat[col.key], 0);
+        } else if (col.type === 'num') {
+          td.textContent = fmt(flat[col.key], col.digits);
+        } else if (col.type === 'cost') {
+          td.textContent = flat.annual_cost === null ? '—' : moneyText(flat.annual_cost, flat.currency);
+        }
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+
+    var totalText = {
+      trap_count: fmt(totals.trap_count, 0),
+      steam_loss_kg_per_h: fmt(totals.steam_loss_kg_per_h, 2),
+      steam_loss_ton_per_year: fmt(totals.steam_loss_ton_per_year, 1),
+      thermal_loss_kw: fmt(totals.thermal_loss_kw, 2),
+      energy_loss_gj_per_year: fmt(totals.energy_loss_gj_per_year, 1),
+      fuel_waste_m3_per_year: fmt(totals.fuel_waste_m3_per_year, 0),
+      annual_cost: totals.annual_cost === null ? '—' : moneyText(totals.annual_cost, totals.currency)
+    };
+    var tfoot = document.createElement('tfoot');
+    var footRow = document.createElement('tr');
+    BATCH_COLUMNS.forEach(function (col, index) {
+      var td = document.createElement('td');
+      if (index === 0) {
+        td.className = 'text';
+        td.textContent = 'TOTAL';
+      } else if (index === 1) {
+        td.className = 'text';
+        td.textContent = totals.rows + ' rows · ' + totals.trap_count + ' traps';
+      } else if (Object.prototype.hasOwnProperty.call(totalText, col.key)) {
+        td.textContent = totalText[col.key];
+      }
+      footRow.appendChild(td);
+    });
+    tfoot.appendChild(footRow);
+    table.appendChild(tfoot);
+  }
+
+  function renderBatch() {
+    var emptyBox = el('batch-empty');
+    var wrap = el('batch-table-wrap');
+    var foot = el('batch-foot');
+    var csvBtn = el('btn-export-csv');
+    var xlsBtn = el('btn-export-xls');
+    var clearBtn = el('btn-clear-batch');
+
+    if (!batchRecords) {
+      lastBatch = { items: [], totals: null, error: null };
+      hideBatchError();
+      wrap.hidden = true;
+      emptyBox.hidden = false;
+      foot.textContent = '';
+      csvBtn.disabled = false;   // exports the current single-trap calculation
+      xlsBtn.disabled = false;
+      clearBtn.disabled = true;
+      return;
+    }
+
+    var items;
+    try {
+      items = computeBatchItems(batchRecords);
+    } catch (err) {
+      lastBatch = { items: [], totals: null, error: err.message };
+      wrap.hidden = true;
+      emptyBox.hidden = true;
+      showBatchFileError('Could not calculate this audit — ' + err.message);
+      foot.textContent = '';
+      csvBtn.disabled = true;
+      xlsBtn.disabled = true;
+      clearBtn.disabled = false;
+      return;
+    }
+
+    hideBatchError();
+    var totals = summarizeBatch(items);
+    lastBatch = { items: items, totals: totals, error: null };
+    emptyBox.hidden = true;
+    wrap.hidden = false;
+    csvBtn.disabled = false;
+    xlsBtn.disabled = false;
+    clearBtn.disabled = false;
+    renderBatchTable(items, totals);
+
+    var summary = 'Facility total — ' + fmt(totals.steam_loss_ton_per_year, 1) + ' t steam/yr · ' + fmt(totals.thermal_loss_kw, 2) + ' kW · ' +
+      fmt(totals.energy_loss_gj_per_year, 1) + ' GJ/yr · ' + fmt(totals.fuel_waste_m3_per_year, 0) + ' m³ fuel/yr' +
+      (totals.annual_cost !== null ? ' · ' + moneyText(totals.annual_cost, totals.currency, costDigits(totals.annual_cost)) + '/yr' : ' · no fuel price (cost not valued)') +
+      '. Source: ' + batchSource + '. Defaults for C_d, η, LHV, price and currency come from the input panel unless a row overrides them.';
+    if (totals.annual_cost !== null && totals.currency && items.some(function (i) { return i.result.currency !== totals.currency; })) {
+      summary += ' Cost total covers priced rows in ' + totals.currency + '.';
+    }
+    foot.textContent = summary;
+  }
+
+  function exportDataset() {
+    if (lastBatch.items && lastBatch.items.length) {
+      return { items: lastBatch.items, totals: lastBatch.totals, label: batchSource || 'batch audit' };
+    }
+    if (currentResult) {
+      var item = { tag: 'TRAP-01', location: 'Current single-trap inputs', notes: 'Single-trap screening calculation', result: currentResult };
+      return { items: [item], totals: summarizeBatch([item]), label: 'single-trap calculation (current inputs)' };
+    }
+    return null;
+  }
+
+  function csvEscape(value) {
+    var text = value === null || value === undefined ? '' : String(value);
+    if (/[",\n\r]/.test(text)) return '"' + text.replace(/"/g, '""') + '"';
+    return text;
+  }
+
+  function buildCsvExport(data) {
+    var lines = [CSV_EXPORT_COLUMNS.join(',')];
+    data.items.forEach(function (item) {
+      var flat = flatRow(item);
+      lines.push(CSV_EXPORT_COLUMNS.map(function (key) {
+        var v = flat[key];
+        return csvEscape(v === null || v === undefined ? '' : v);
+      }).join(','));
+    });
+    var t = data.totals;
+    var totalRow = {
+      tag: 'TOTAL', location: t.rows + ' rows · ' + t.trap_count + ' traps', pressure_barg: '', orifice_mm: '',
+      discharge_coeff: '', trap_count: t.trap_count, operating_hours_per_year: '', boiler_efficiency: '',
+      fuel_lhv_mj_per_m3: '', fuel_price_per_m3: '', currency: t.currency || '', latent_heat_kj_per_kg: '',
+      steam_loss_kg_per_h: t.steam_loss_kg_per_h, steam_loss_ton_per_year: t.steam_loss_ton_per_year,
+      thermal_loss_kw: t.thermal_loss_kw, energy_loss_gj_per_year: t.energy_loss_gj_per_year,
+      fuel_waste_m3_per_year: t.fuel_waste_m3_per_year, annual_cost: t.annual_cost === null ? '' : t.annual_cost
+    };
+    lines.push(CSV_EXPORT_COLUMNS.map(function (key) { return csvEscape(totalRow[key]); }).join(','));
+    return '\uFEFF' + lines.join('\r\n') + '\r\n';
+  }
+
+  function downloadBlob(filename, blob) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () {
+      if (a.parentNode) a.parentNode.removeChild(a);
+      URL.revokeObjectURL(url);
+    }, 1500);
+  }
+
+  function dateStamp() {
+    var d = new Date();
+    var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+    return String(d.getFullYear()) + pad(d.getMonth() + 1) + pad(d.getDate());
+  }
+
+  function onExportCsv() {
+    var data = exportDataset();
+    if (!data) return;
+    downloadBlob('steam-trap-loss-breakdown-' + dateStamp() + '.csv',
+      new Blob([buildCsvExport(data)], { type: 'text/csv;charset=utf-8' }));
+  }
+
+  function onExportXls() {
+    var data = exportDataset();
+    if (!data) return;
+    downloadBlob('steam-trap-loss-breakdown-' + dateStamp() + '.xls',
+      new Blob([buildXlsWorkbook(data)], { type: 'application/vnd.ms-excel' }));
+  }
+
+  /* ======================================================================
+     9. ZERO-DEPENDENCY EXCEL EXPORT — SpreadsheetML 2003 workbook (.xls)
+     ====================================================================== */
+
+  var XLS_BANNER = 'BH | Babak Hadidi — EnergyPilot AI | babakhadidi.ir';
+  var XLS_TAGLINE = 'Babak Hadidi | From Energy Bill to Board Decision';
+  var XLS_COLUMNS = [
+    { key: 'tag', label: 'Tag', width: 60 },
+    { key: 'location', label: 'Location', width: 150 },
+    { key: 'pressure_barg', label: 'Pressure bar(g)', width: 70 },
+    { key: 'orifice_mm', label: 'Orifice mm', width: 64 },
+    { key: 'discharge_coeff', label: 'Cd', width: 44 },
+    { key: 'trap_count', label: 'Count', width: 46 },
+    { key: 'operating_hours_per_year', label: 'Hours/yr', width: 58 },
+    { key: 'latent_heat_kj_per_kg', label: 'h_fg kJ/kg', width: 64 },
+    { key: 'steam_loss_kg_per_h', label: 'Steam kg/h', width: 70 },
+    { key: 'steam_loss_ton_per_year', label: 'Steam ton/yr', width: 72 },
+    { key: 'thermal_loss_kw', label: 'Thermal kW', width: 66 },
+    { key: 'energy_loss_gj_per_year', label: 'Energy GJ/yr', width: 72 },
+    { key: 'fuel_waste_m3_per_year', label: 'Fuel Waste m3/yr', width: 86 },
+    { key: 'annual_cost', label: 'Annual Cost', width: 110 }
+  ];
+  var XLS_LINKS = [
+    ['Website — Babak Hadidi', 'https://babakhadidi.ir/'],
+    ['Steam trap article (FA)', 'https://babakhadidi.ir/%d8%aa%d9%84%d9%87-%d8%a8%d8%ae%d8%a7%d8%b1-%d8%ae%d8%b1%d8%a7%d8%a8/'],
+    ['GitHub repository', 'https://github.com/babakhadidi/steam-trap-loss-calc'],
+    ['Energy tools page (FA)', 'https://babakhadidi.ir/%D8%A7%D8%A8%D8%B2%D8%A7%D8%B1%D9%87%D8%A7%DB%8C-%D8%A7%D9%86%D8%B1%DA%98%DB%8C/'],
+    ['Email', 'mailto:B.hadidi@gmail.com']
+  ];
+
+  function xmlEscape(value) {
+    return String(value === null || value === undefined ? '' : value)
+      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function xlsStyle(id, o) {
+    o = o || {};
+    var parts = [];
+    parts.push('<Alignment ss:Horizontal="' + (o.align || 'Left') + '" ss:Vertical="Center"' +
+      (o.indent ? ' ss:Indent="' + o.indent + '"' : '') + (o.wrap ? ' ss:WrapText="1"' : '') + '/>');
+    var borders = [];
+    if (o.bottom) borders.push('<Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="' + (o.bottomWeight || 1) + '" ss:Color="#' + o.bottom + '"/>');
+    if (o.top) borders.push('<Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="' + (o.topWeight || 1) + '" ss:Color="#' + o.top + '"/>');
+    if (borders.length) parts.push('<Borders>' + borders.join('') + '</Borders>');
+    parts.push('<Font ss:FontName="Calibri" ss:Size="' + (o.size || 10) + '"' + (o.bold ? ' ss:Bold="1"' : '') + (o.italic ? ' ss:Italic="1"' : '') +
+      (o.underline ? ' ss:Underline="Single"' : '') + ' ss:Color="#' + (o.color || '14343A') + '"/>');
+    if (o.bg) parts.push('<Interior ss:Color="#' + o.bg + '" ss:Pattern="Solid"/>');
+    if (o.fmt) parts.push('<NumberFormat ss:Format="' + o.fmt + '"/>');
+    return '<Style ss:ID="' + id + '">' + parts.join('') + '</Style>';
+  }
+
+  function buildXlsStyles() {
+    var border = 'D7CFC0';
+    var s = [];
+    s.push('<Style ss:ID="Default" ss:Name="Normal"><Font ss:FontName="Calibri" ss:Size="11" ss:Color="#14343A"/></Style>');
+    s.push(xlsStyle('sBanner', { size: 15, bold: true, color: 'FFFFFF', bg: '0B3238', indent: 1 }));
+    s.push(xlsStyle('sTitle', { size: 13, bold: true, color: '0B3238', indent: 1 }));
+    s.push(xlsStyle('sSub', { size: 9, italic: true, color: '5B6B6E', indent: 1 }));
+    s.push(xlsStyle('sSection', { size: 11, bold: true, color: '0B3238', bg: 'F6F2EA', bottom: 'D95D24', bottomWeight: 2, indent: 1 }));
+    s.push(xlsStyle('sHead', { size: 10, bold: true, color: 'E5A93B', bg: '0B3238', align: 'Center', wrap: true, bottom: 'D95D24', bottomWeight: 2 }));
+
+    var variants = [['', null], ['Alt', 'F6F2EA']];
+    variants.forEach(function (v) {
+      var sfx = v[0], bg = v[1];
+      s.push(xlsStyle('sText' + sfx, { size: 10, color: '14343A', bold: false, bg: bg, bottom: border }));
+      s.push(xlsStyle('sNum' + sfx, { size: 10, align: 'Right', fmt: '#,##0.00', bg: bg, bottom: border }));
+      s.push(xlsStyle('sDec1' + sfx, { size: 10, align: 'Right', fmt: '#,##0.0', bg: bg, bottom: border }));
+      s.push(xlsStyle('sInt' + sfx, { size: 10, align: 'Right', fmt: '#,##0', bg: bg, bottom: border }));
+      s.push(xlsStyle('sCost' + sfx, { size: 10, align: 'Right', fmt: '#,##0', bg: bg, bottom: border }));
+      s.push(xlsStyle('sCostSmall' + sfx, { size: 10, align: 'Right', fmt: '#,##0.00', bg: bg, bottom: border }));
+      s.push(xlsStyle('sDash' + sfx, { size: 10, align: 'Center', color: '5B6B6E', bg: bg, bottom: border }));
+    });
+
+    s.push(xlsStyle('sTotalText', { size: 10, bold: true, color: 'E5A93B', bg: '0B3238', top: 'D95D24', topWeight: 2, indent: 1 }));
+    s.push(xlsStyle('sTotalInt', { size: 10, bold: true, color: 'E5A93B', bg: '0B3238', top: 'D95D24', topWeight: 2, align: 'Right', fmt: '#,##0' }));
+    s.push(xlsStyle('sTotalNum', { size: 10, bold: true, color: 'E5A93B', bg: '0B3238', top: 'D95D24', topWeight: 2, align: 'Right', fmt: '#,##0.00' }));
+    s.push(xlsStyle('sTotalDec1', { size: 10, bold: true, color: 'E5A93B', bg: '0B3238', top: 'D95D24', topWeight: 2, align: 'Right', fmt: '#,##0.0' }));
+    s.push(xlsStyle('sTotalCost', { size: 10, bold: true, color: 'E5A93B', bg: '0B3238', top: 'D95D24', topWeight: 2, align: 'Right', fmt: '#,##0' }));
+    s.push(xlsStyle('sTotalCostSmall', { size: 10, bold: true, color: 'E5A93B', bg: '0B3238', top: 'D95D24', topWeight: 2, align: 'Right', fmt: '#,##0.00' }));
+
+    s.push(xlsStyle('sNote', { size: 9, italic: true, color: '5B6B6E', wrap: true, indent: 1 }));
+    s.push(xlsStyle('sBrand', { size: 9, bold: true, color: '0B3238', indent: 1 }));
+    s.push(xlsStyle('sKvLabel', { size: 10, color: '14343A', indent: 1 }));
+    s.push(xlsStyle('sKvText', { size: 10, color: '14343A', wrap: true }));
+    s.push(xlsStyle('sKvNum0', { size: 10, bold: true, color: '0B3238', fmt: '#,##0' }));
+    s.push(xlsStyle('sKvNum1', { size: 10, bold: true, color: '0B3238', fmt: '#,##0.0' }));
+    s.push(xlsStyle('sKvNum2', { size: 10, bold: true, color: '0B3238', fmt: '#,##0.00' }));
+    s.push(xlsStyle('sKvUnit', { size: 10, color: '5B6B6E' }));
+    s.push(xlsStyle('sExpr', { size: 10, color: '14343A', wrap: true }));
+    s.push(xlsStyle('sLink', { size: 10, color: '0563C1', underline: true }));
+    s.push(xlsStyle('sBullet', { size: 10, color: '14343A', wrap: true, indent: 1 }));
+    return '<Styles>' + s.join('') + '</Styles>';
+  }
+
+  function buildXlsWorkbook(data) {
+    var items = data.items;
+    var totals = data.totals;
+    var n = items.length;
+    var now = new Date();
+    var pad = function (v) { return (v < 10 ? '0' : '') + v; };
+    var stamp = now.getUTCFullYear() + '-' + pad(now.getUTCMonth() + 1) + '-' + pad(now.getUTCDate()) + ' ' + pad(now.getUTCHours()) + ':' + pad(now.getUTCMinutes()) + ' UTC';
+    var currency = totals.currency || items[0].result.currency;
+    var priced = totals.annual_cost !== null;
+
+    function cellStr(value, style, merge) {
+      return '<Cell ss:StyleID="' + style + '"' + (merge ? ' ss:MergeAcross="' + merge + '"' : '') + '><Data ss:Type="String">' + xmlEscape(value) + '</Data></Cell>';
+    }
+    function cellNum(value, style) {
+      return '<Cell ss:StyleID="' + style + '"><Data ss:Type="Number">' + String(value) + '</Data></Cell>';
+    }
+    function cellFormula(formula, cached, style) {
+      return '<Cell ss:StyleID="' + style + '" ss:Formula="' + xmlEscape(formula) + '"><Data ss:Type="Number">' + String(cached) + '</Data></Cell>';
+    }
+    function cellBlank(style) { return '<Cell ss:StyleID="' + style + '"/>'; }
+    function rowXml(cells, height) { return '<Row' + (height ? ' ss:Height="' + height + '"' : '') + '>' + cells.join('') + '</Row>'; }
+
+    /* ---------- Sheet 1: Loss Breakdown ---------- */
+    var r1 = [];
+    r1.push(rowXml([cellStr(XLS_BANNER, 'sBanner', 13)], 28));
+    r1.push(rowXml([cellStr('Steam Trap Loss Report — Loss Breakdown', 'sTitle', 13)], 20));
+    r1.push(rowXml([cellStr('EnergyPilot AI · Industrial Steam Audit  ·  ' + n + ' row(s)  ·  ' + totals.trap_count + ' trap(s)  ·  currency: ' + currency + '  ·  generated ' + stamp + '  ·  v0.2.0', 'sSub', 13)]));
+    r1.push(rowXml([cellBlank('Default')], 6));
+    r1.push(rowXml(XLS_COLUMNS.map(function (c) { return cellStr(c.label, 'sHead'); }), 30));
+
+    items.forEach(function (item, idx) {
+      var rr = item.result;
+      var sfx = idx % 2 === 1 ? 'Alt' : '';
+      var cells = [
+        cellStr(item.tag, 'sText' + sfx),
+        cellStr(item.location, 'sText' + sfx),
+        cellNum(rr.pressure_barg, 'sNum' + sfx),
+        cellNum(rr.orifice_mm, 'sNum' + sfx),
+        cellNum(rr.discharge_coeff, 'sNum' + sfx),
+        cellNum(rr.trap_count, 'sInt' + sfx),
+        cellNum(rr.operating_hours_per_year, 'sInt' + sfx),
+        cellNum(rr.latent_heat_kj_per_kg, 'sDec1' + sfx),
+        cellNum(rr.steam_loss_kg_per_h, 'sNum' + sfx),
+        cellNum(rr.steam_loss_ton_per_year, 'sDec1' + sfx),
+        cellNum(rr.thermal_loss_kw, 'sNum' + sfx),
+        cellNum(rr.energy_loss_gj_per_year, 'sDec1' + sfx),
+        cellNum(rr.fuel_waste_m3_per_year, 'sInt' + sfx),
+        rr.annual_cost === null
+          ? cellStr('—', 'sDash' + sfx)
+          : cellNum(rr.annual_cost, (Math.abs(rr.annual_cost) < 100 ? 'sCostSmall' : 'sCost') + sfx)
+      ];
+      r1.push(rowXml(cells));
+    });
+
+    var firstDataRow = 6;
+    var lastDataRow = 5 + n;
+    var totalRow = lastDataRow + 1;
+    var totalCells = [
+      cellStr('TOTAL', 'sTotalText'),
+      cellStr(n + ' row(s) · ' + totals.trap_count + ' trap(s)', 'sTotalText'),
+      cellBlank('sTotalText'),
+      cellBlank('sTotalText'),
+      cellBlank('sTotalText'),
+      cellFormula('=SUM(R' + firstDataRow + 'C6:R' + lastDataRow + 'C6)', totals.trap_count, 'sTotalInt'),
+      cellBlank('sTotalText'),
+      cellBlank('sTotalText'),
+      cellFormula('=SUM(R' + firstDataRow + 'C9:R' + lastDataRow + 'C9)', totals.steam_loss_kg_per_h, 'sTotalNum'),
+      cellFormula('=SUM(R' + firstDataRow + 'C10:R' + lastDataRow + 'C10)', totals.steam_loss_ton_per_year, 'sTotalDec1'),
+      cellFormula('=SUM(R' + firstDataRow + 'C11:R' + lastDataRow + 'C11)', totals.thermal_loss_kw, 'sTotalNum'),
+      cellFormula('=SUM(R' + firstDataRow + 'C12:R' + lastDataRow + 'C12)', totals.energy_loss_gj_per_year, 'sTotalDec1'),
+      cellFormula('=SUM(R' + firstDataRow + 'C13:R' + lastDataRow + 'C13)', totals.fuel_waste_m3_per_year, 'sTotalInt')
+    ];
+    if (priced) {
+      totalCells.push(cellFormula('=SUM(R' + firstDataRow + 'C14:R' + lastDataRow + 'C14)', totals.annual_cost,
+        Math.abs(totals.annual_cost) < 100 ? 'sTotalCostSmall' : 'sTotalCost'));
+    } else {
+      totalCells.push(cellStr('not priced', 'sTotalText'));
+    }
+    r1.push(rowXml(totalCells, 22));
+    r1.push(rowXml([cellBlank('Default')], 6));
+    r1.push(rowXml([cellStr('Estimate only: Napier choked-flow orifice equation for dry saturated steam (IAPWS-95 h_fg), fully failed-open traps. Verify Cd and orifice diameter against the manufacturer\'s data sheet. See the \'Summary & Basis\' sheet for the exact equations, assumptions and links.', 'sNote', 13)], 26));
+    r1.push(rowXml([cellStr(XLS_TAGLINE + '  ·  https://babakhadidi.ir/  ·  B.hadidi@gmail.com  ·  https://github.com/babakhadidi/steam-trap-loss-calc', 'sBrand', 13)], 18));
+
+    var cols1 = XLS_COLUMNS.map(function (c, i) { return '<Column ss:Index="' + (i + 1) + '" ss:Width="' + c.width + '"/>'; }).join('');
+    var sheet1 = '<Worksheet ss:Name="Loss Breakdown"><Table ss:DefaultRowHeight="15">' + cols1 + r1.join('') + '</Table>' +
+      '<WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel"><FreezePanes/><FrozenNoSplit/><SplitHorizontal>5</SplitHorizontal>' +
+      '<TopRowBottomPane>5</TopRowBottomPane><ActivePane>2</ActivePane><Panes><Pane><Number>3</Number></Pane>' +
+      '<Pane><Number>2</Number><ActiveRow>5</ActiveRow><ActiveCol>0</ActiveCol></Pane></Panes>' +
+      '<ProtectObjects>False</ProtectObjects><ProtectScenarios>False</ProtectScenarios></WorksheetOptions></Worksheet>';
+
+    /* ---------- Sheet 2: Summary & Basis ---------- */
+    var r2 = [];
+    function section(title) { r2.push(rowXml([cellStr(title, 'sSection', 2)], 20)); }
+    function bullet(text) { r2.push(rowXml([cellStr(text, 'sBullet', 2)])); }
+    function kv(label, valueCell, unit) { r2.push(rowXml([cellStr(label, 'sKvLabel'), valueCell, cellStr(unit || '', 'sKvUnit')])); }
+    function linkRow(label, url) {
+      r2.push(rowXml([cellStr(label, 'sKvLabel'),
+        '<Cell ss:StyleID="sLink" ss:HRef="' + xmlEscape(url) + '"><Data ss:Type="String">' + xmlEscape(url) + '</Data></Cell>']));
+    }
+
+    r2.push(rowXml([cellStr(XLS_BANNER, 'sBanner', 2)], 28));
+    r2.push(rowXml([cellStr('Summary & Basis — Total Facility Losses, Equations & Assumptions', 'sTitle', 2)], 20));
+    r2.push(rowXml([cellStr('EnergyPilot AI · Industrial Steam Audit  ·  generated ' + stamp + '  ·  v0.2.0', 'sSub', 2)]));
+    r2.push(rowXml([cellBlank('Default')]));
+
+    section('TOTAL FACILITY LOSSES');
+    kv('Traps in audit', cellNum(totals.trap_count, 'sKvNum0'), 'traps');
+    kv('Rows in audit', cellNum(totals.rows, 'sKvNum0'), 'rows');
+    kv('Steam loss', cellNum(totals.steam_loss_kg_per_h, 'sKvNum2'), 'kg/h');
+    kv('Annual steam loss', cellNum(totals.steam_loss_ton_per_year, 'sKvNum1'), 'ton/yr');
+    kv('Thermal loss', cellNum(totals.thermal_loss_kw, 'sKvNum2'), 'kW');
+    kv('Annual energy loss', cellNum(totals.energy_loss_gj_per_year, 'sKvNum1'), 'GJ/yr');
+    kv('Fuel waste', cellNum(totals.fuel_waste_m3_per_year, 'sKvNum0'), 'm³/yr (at boiler efficiency × fuel LHV)');
+    if (priced) kv('Annual cost', cellNum(totals.annual_cost, Math.abs(totals.annual_cost) < 100 ? 'sKvNum2' : 'sKvNum0'), currency + '/yr (at the fuel price given)');
+    else kv('Annual cost', cellStr('not priced — no fuel price was given', 'sKvText'), '—');
+    r2.push(rowXml([cellBlank('Default')]));
+
+    section('ENGINEERING BASIS — EQUATIONS (as implemented in steam_trap_loss.py)');
+    kv('Eq. 1 — Steam loss (Napier choked-flow orifice, SI)', cellStr('ṁ [kg/h] = 0.52444 × Cd × A [mm²] × P_abs [bar]', 'sExpr'), 'Steam kg/h');
+    kv('Eq. 1 — geometry', cellStr('A = π × d² / 4 (mm²)   ·   P_abs = P_barg + 1.01325 bar', 'sExpr'), '—');
+    kv('SI Napier constant', cellStr('0.5244400493100814 kg/h per mm² per bar abs (Cd = 1)  ←  51.43 lb/h per in² per psia', 'sExpr'), 'constant');
+    kv('h_fg — Latent heat of vaporisation', cellStr('IAPWS-95 saturated-steam table, 0–25 bar(g), linear interpolation (2256.5 → 1830.5 kJ/kg)', 'sExpr'), 'h_fg kJ/kg');
+    kv('Eq. 2 — Thermal & annual energy loss', cellStr('Q [kW] = ṁ × h_fg / 3600   ·   E [GJ/yr] = ṁ × h_fg × hours / 10⁶', 'sExpr'), 'Thermal kW · Energy GJ/yr');
+    kv('Eq. 3 — Fuel waste (boiler efficiency η_boiler)', cellStr('V_fuel [m³/yr] = E × 1000 / (η_boiler × LHV [MJ/m³])', 'sExpr'), 'Fuel Waste m3/yr');
+    kv('Eq. 3 — Annual cost', cellStr('Annual cost = V_fuel × fuel price per m³', 'sExpr'), 'Annual Cost');
+    r2.push(rowXml([cellBlank('Default')]));
+
+    section('SCREENING ASSUMPTIONS & LIMITS');
+    bullet('• Dry saturated steam; superheated steam is less dense and leaks slightly less.');
+    bullet('• Choked flow — valid while the downstream absolute pressure is below about 58% of the upstream absolute pressure; below roughly 1 bar(g) the flow may no longer be choked.');
+    bullet('• A fully failed-open trap passing its full seat/orifice area; a partly leaking trap passes a fraction of this.');
+    bullet('• Defaults are illustrative screening values: Cd = 0.70, 8000 h/yr, η_boiler = 0.80, natural gas LHV = 36.0 MJ/m³.');
+    r2.push(rowXml([cellBlank('Default')]));
+
+    section('DISCLAIMER');
+    bullet('Screening estimate for energy audits and maintenance prioritisation — not a measurement or a design calculation. Verify orifice size and discharge coefficient against the trap manufacturer\'s data.');
+    r2.push(rowXml([cellBlank('Default')]));
+
+    section('VERIFIED LINKS');
+    XLS_LINKS.forEach(function (pair) { linkRow(pair[0], pair[1]); });
+    r2.push(rowXml([cellBlank('Default')]));
+    r2.push(rowXml([cellStr(XLS_TAGLINE + '  ·  Babak Hadidi  ·  B.hadidi@gmail.com', 'sBrand', 2)]));
+
+    var cols2 = '<Column ss:Index="1" ss:Width="280"/><Column ss:Index="2" ss:Width="500"/><Column ss:Index="3" ss:Width="220"/>';
+    var sheet2 = '<Worksheet ss:Name="Summary &amp; Basis"><Table ss:DefaultRowHeight="15">' + cols2 + r2.join('') + '</Table></Worksheet>';
+
+    return '\uFEFF<?xml version="1.0" encoding="UTF-8"?>\n<?mso-application progid="Excel.Sheet"?>\n' +
+      '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:o="urn:schemas-microsoft-com:office:office" ' +
+      'xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet" xmlns:html="http://www.w3.org/TR/REC-html40">' +
+      '<DocumentProperties xmlns="urn:schemas-microsoft-com:office:office"><Title>Steam Trap Loss Report — Loss Breakdown</Title><Author>Babak Hadidi — EnergyPilot AI</Author><Company>EnergyPilot AI · babakhadidi.ir</Company></DocumentProperties>' +
+      buildXlsStyles() + sheet1 + sheet2 + '</Workbook>';
+  }
+
+  /* ======================================================================
+     10. WIRING + RECALC
+     ====================================================================== */
+
+  var currentResult = null;
+
+  function recalc() {
+    var result;
+    try {
+      result = calculateTrapLoss({
+        pressure_barg: state.pressure,
+        orifice_mm: state.orifice,
+        discharge_coeff: state.cd,
+        operating_hours_per_year: state.hours,
+        boiler_efficiency: state.eff / 100.0,
+        fuel_lhv_mj_per_m3: state.lhv,
+        fuel_price_per_m3: state.price,
+        currency: state.currency,
+        trap_count: state.count
+      });
+    } catch (err) {
+      var box = el('calc-error');
+      box.hidden = false;
+      box.textContent = 'Calculation stopped — ' + err.message;
+      return;
+    }
+    el('calc-error').hidden = true;
+    currentResult = result;
+    renderKpis(result);
+    renderSchematic(result);
+    renderBasis(result);
+    renderComparison(result);
+    renderBatch();
+  }
+
+  function loadCsvText(text, name) {
+    try {
+      var records = csvTextToRecords(text);
+      batchRecords = records;
+      batchSource = name + ' (' + records.length + ' rows)';
+      batchSort = { key: 'tag', dir: 1 };
+      recalc();
+    } catch (err) {
+      showBatchFileError('Could not read ' + name + ' — ' + err.message + '. Expected a header row with at least pressure_barg and orifice_mm, then one trap per row.');
+    }
+  }
+
+  function readFile(file) {
+    var name = file.name || 'uploaded.csv';
+    if (/\.(xlsx|xlsm|xls)$/i.test(name)) {
+      showBatchFileError('Excel workbooks cannot be read inside the browser. Save the first sheet as CSV and upload that file, or run the Python CLI:  python3 steam_trap_loss.py --excel "' + name + '" --price ' + (state.price === null ? '1500' : state.price) + ' --out-excel report.xlsx  (needs openpyxl).');
+      return;
+    }
+    var reader = new FileReader();
+    reader.onload = function () { loadCsvText(String(reader.result || ''), name); };
+    reader.onerror = function () { showBatchFileError('Could not read the file ' + name + '.'); };
+    reader.readAsText(file);
+  }
+
+  function bindButtons() {
+    el('btn-load-sample').addEventListener('click', function () {
+      batchRecords = SAMPLE_AUDIT_ROWS.map(function (r) {
+        return { tag: r.tag, location: r.location, pressure_barg: r.pressure_barg, orifice_mm: r.orifice_mm, trap_count: r.trap_count, operating_hours_per_year: r.operating_hours_per_year, notes: r.notes };
+      });
+      batchSource = 'built-in sample audit (examples/sample_audit.csv — illustrative data only)';
+      batchSort = { key: 'tag', dir: 1 };
+      recalc();
+    });
+    el('btn-upload').addEventListener('click', function () { el('csv-file').click(); });
+    el('csv-file').addEventListener('change', function (event) {
+      var file = event.target.files && event.target.files[0];
+      if (file) readFile(file);
+      event.target.value = '';
+    });
+    el('btn-clear-batch').addEventListener('click', function () {
+      batchRecords = null;
+      batchSource = '';
+      hideBatchError();
+      renderBatch();
+    });
+    el('btn-export-csv').addEventListener('click', onExportCsv);
+    el('btn-export-xls').addEventListener('click', onExportXls);
+    el('reset-defaults').addEventListener('click', function () {
+      Object.keys(DEFAULTS).forEach(function (key) { state[key] = DEFAULTS[key]; });
+      applyStateToInputs();
+      recalc();
+    });
+  }
+
+  function bindDropzone() {
+    var zone = el('dropzone');
+    zone.addEventListener('click', function () { el('csv-file').click(); });
+    zone.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        el('csv-file').click();
+      }
+    });
+    ['dragenter', 'dragover'].forEach(function (type) {
+      zone.addEventListener(type, function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        zone.classList.add('dragging');
+      });
+    });
+    ['dragleave', 'dragend'].forEach(function (type) {
+      zone.addEventListener(type, function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        zone.classList.remove('dragging');
+      });
+    });
+    zone.addEventListener('drop', function (event) {
+      event.preventDefault();
+      event.stopPropagation();
+      zone.classList.remove('dragging');
+      var dt = event.dataTransfer;
+      if (dt && dt.files && dt.files.length) readFile(dt.files[0]);
+    });
+    // keep the browser from navigating away when a file is dropped outside the zone
+    window.addEventListener('dragover', function (event) { event.preventDefault(); });
+    window.addEventListener('drop', function (event) { event.preventDefault(); });
+  }
+
+  function init() {
+    buildGauge();
+    Object.keys(FIELDS).forEach(function (key) { bindField(key, FIELDS[key]); });
+    bindPrice();
+    bindCurrency();
+    bindButtons();
+    bindDropzone();
+    applyStateToInputs();
+    recalc();
+
+    // Small public surface for verification / console use.
+    window.SteamTrapUI = {
+      calculateTrapLoss: calculateTrapLoss,
+      latentHeatKjPerKg: latentHeatKjPerKg,
+      constants: { ATM_BAR: ATM_BAR, NAPIER_SI_CONSTANT: NAPIER_SI_CONSTANT, SATURATED_STEAM_TABLE: SATURATED_STEAM_TABLE },
+      getState: function () { return Object.assign({}, state); },
+      getResult: function () { return currentResult; },
+      getBatch: function () { return lastBatch; },
+      buildCsv: function () { var d = exportDataset(); return d ? buildCsvExport(d) : ''; },
+      buildXls: function () { var d = exportDataset(); return d ? buildXlsWorkbook(d) : ''; },
+      loadCsvText: loadCsvText,
+      loadSample: function () { el('btn-load-sample').click(); }
+    };
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+</script>
+</body>
+</html>

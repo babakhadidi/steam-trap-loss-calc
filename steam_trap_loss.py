@@ -14,6 +14,13 @@ an importable module and as a command-line tool::
 
     python3 steam_trap_loss.py --pressure 7 --orifice 3 --price 1500 --currency IRT
     python3 steam_trap_loss.py --csv examples/sample_audit.csv --price 1500
+    python3 steam_trap_loss.py --excel examples/sample_audit.xlsx --price 1500
+
+The core calculator is standard-library only. Optional Excel support (reading a
+batch audit from ``--excel`` / a ``.xlsx`` path and writing a branded workbook
+report with ``--out-excel``) uses ``openpyxl``, installed with the ``excel``
+extra (``pip install "steam-trap-loss-calc[excel]"``); openpyxl is imported
+lazily, only when an Excel feature is actually used.
 
 Engineering basis
 -----------------
@@ -64,7 +71,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 __all__ = [
     "ATM_BAR",
     "NAPIER_SI_CONSTANT",
@@ -73,13 +80,20 @@ __all__ = [
     "MAX_PRESSURE_BARG",
     "TrapLossResult",
     "BatchItem",
+    "MissingDependencyError",
+    "EXCEL_BANNER_TEXT",
+    "EXCEL_COLUMNS",
     "latent_heat_kj_per_kg",
     "calculate_trap_loss",
     "calculate_batch",
     "load_batch_csv",
+    "load_batch_excel",
+    "load_batch",
     "summarize_batch",
+    "format_banner",
     "format_single_result",
     "format_batch_table",
+    "export_excel_report",
     "main",
 ]
 
@@ -147,6 +161,28 @@ SATURATED_STEAM_TABLE: Tuple[Tuple[float, float], ...] = (
 # --------------------------------------------------------------------------
 # Validation helpers
 # --------------------------------------------------------------------------
+
+
+class MissingDependencyError(RuntimeError):
+    """Raised when an optional Excel feature is used without ``openpyxl``."""
+
+
+_OPENPYXL_HELP = (
+    "this feature needs the optional 'openpyxl' package.\n"
+    "  Install it with:  pip install openpyxl   "
+    "(or: pip install \"steam-trap-loss-calc[excel]\")\n"
+    "  For Excel input you can also save the workbook as CSV in "
+    "Excel/LibreOffice and pass it with --csv."
+)
+
+
+def _require_openpyxl():
+    """Import and return ``openpyxl`` lazily, or raise a helpful error."""
+    try:
+        import openpyxl  # type: ignore[import-not-found]
+    except ImportError:
+        raise MissingDependencyError(_OPENPYXL_HELP) from None
+    return openpyxl
 
 
 def _as_finite_float(name: str, value: Any) -> float:
@@ -505,6 +541,84 @@ def load_batch_csv(
         return calculate_batch(list(reader), defaults=defaults)
 
 
+def load_batch_excel(
+    excel_path: str,
+    defaults: Optional[Mapping[str, Any]] = None,
+) -> List[BatchItem]:
+    """Read a batch audit Excel workbook (.xlsx/.xlsm) and calculate every row.
+
+    The **first worksheet** is read: row 1 holds the column names (same names
+    and aliases as the batch CSV: ``tag``, ``location``, ``pressure_barg``,
+    ``orifice_mm``, ...) and every following non-empty row is one trap row.
+    Requires the optional ``openpyxl`` package (imported lazily).
+    """
+    openpyxl = _require_openpyxl()
+    path = Path(excel_path)
+    if not path.is_file():
+        raise FileNotFoundError(f"Excel file not found: {excel_path}")
+    try:
+        workbook = openpyxl.load_workbook(
+            filename=str(path), read_only=True, data_only=True
+        )
+    except Exception as exc:  # openpyxl raises several unrelated types
+        raise ValueError(
+            f"could not open Excel workbook {excel_path}: {exc}"
+        ) from None
+    try:
+        if not workbook.worksheets:
+            raise ValueError(f"Excel workbook has no worksheets: {excel_path}")
+        sheet = workbook.worksheets[0]
+        rows = sheet.iter_rows(values_only=True)
+        try:
+            header_row = next(rows)
+        except StopIteration:
+            raise ValueError(
+                f"Excel file is empty or has no header row: {excel_path}"
+            ) from None
+        headers = ["" if h is None else str(h).strip() for h in header_row]
+        records: List[Dict[str, Any]] = []
+        for raw in rows:
+            if raw is None:
+                continue
+            record: Dict[str, Any] = {}
+            for index, header in enumerate(headers):
+                if not header:
+                    continue
+                value = raw[index] if index < len(raw) else None
+                if value is not None:
+                    record[header] = value
+            if any(str(v).strip() != "" for v in record.values()):
+                records.append(record)
+        return calculate_batch(records, defaults=defaults)
+    finally:
+        workbook.close()
+
+
+_EXCEL_INPUT_SUFFIXES = (".xlsx", ".xlsm")
+_LEGACY_EXCEL_SUFFIXES = (".xls",)
+
+
+def load_batch(
+    path: str,
+    defaults: Optional[Mapping[str, Any]] = None,
+) -> List[BatchItem]:
+    """Load a batch audit table from CSV or Excel, chosen by file suffix.
+
+    ``.xlsx`` / ``.xlsm`` files are read with :func:`load_batch_excel`
+    (needs optional ``openpyxl``); any other path is read as CSV with
+    :func:`load_batch_csv`. Legacy ``.xls`` workbooks get a clear message.
+    """
+    suffix = Path(path).suffix.lower()
+    if suffix in _EXCEL_INPUT_SUFFIXES:
+        return load_batch_excel(path, defaults=defaults)
+    if suffix in _LEGACY_EXCEL_SUFFIXES:
+        raise ValueError(
+            f"legacy .xls workbooks are not supported: {path}. "
+            "Save the file as .xlsx (or .csv) and run it again."
+        )
+    return load_batch_csv(path, defaults=defaults)
+
+
 def summarize_batch(items: Sequence[BatchItem]) -> Dict[str, Any]:
     """Aggregate a batch into facility totals (cost summed where price is known)."""
     total_traps = sum(item.result.trap_count for item in items)
@@ -544,6 +658,22 @@ def _fmt_price(value: float) -> str:
     """
     text = f"{value:,.4f}".rstrip("0").rstrip(".")
     return text or "0"
+
+
+def format_banner() -> str:
+    """Branded executive banner shown above human-readable CLI reports."""
+    heavy = "═" * 70
+    light = "─" * 70
+    lines = [
+        heavy,
+        "  ◈ BH  ·  EnergyPilot AI  ·  Industrial Steam Audit",
+        f"  Steam Trap Loss Calculator  v{__version__}  ·  babakhadidi.ir",
+        light,
+        "  ṁ steam flow [kg/h]   η boiler efficiency   Q thermal loss [kW]",
+        "  h_fg latent heat [kJ/kg]   Δ loss   Cd discharge coefficient",
+        heavy,
+    ]
+    return "\n".join(lines)
 
 
 def format_single_result(result: TrapLossResult) -> str:
@@ -703,6 +833,378 @@ def format_batch_table(items: Sequence[BatchItem]) -> str:
 
 
 # --------------------------------------------------------------------------
+# Excel report output (.xlsx, optional openpyxl)
+# --------------------------------------------------------------------------
+
+EXCEL_BANNER_TEXT = "BH | Babak Hadidi — EnergyPilot AI | babakhadidi.ir"
+EXCEL_TAGLINE = "Babak Hadidi | From Energy Bill to Board Decision"
+EXCEL_COLUMNS: Tuple[str, ...] = (
+    "Tag",
+    "Location",
+    "Pressure bar(g)",
+    "Orifice mm",
+    "Cd",
+    "Count",
+    "Hours/yr",
+    "h_fg kJ/kg",
+    "Steam kg/h",
+    "Steam ton/yr",
+    "Thermal kW",
+    "Energy GJ/yr",
+    "Fuel Waste m3/yr",
+    "Annual Cost",
+)
+EXCEL_LINKS: Tuple[Tuple[str, str], ...] = (
+    ("Website — Babak Hadidi", "https://babakhadidi.ir/"),
+    (
+        "Steam trap article (FA)",
+        "https://babakhadidi.ir/%d8%aa%d9%84%d9%87-%d8%a8%d8%ae%d8%a7%d8%b1-%d8%ae%d8%b1%d8%a7%d8%a8/",
+    ),
+    ("GitHub repository", "https://github.com/babakhadidi/steam-trap-loss-calc"),
+    (
+        "Energy tools page (FA)",
+        "https://babakhadidi.ir/%D8%A7%D8%A8%D8%B2%D8%A7%D8%B1%D9%87%D8%A7%DB%8C-%D8%A7%D9%86%D8%B1%DA%98%DB%8C/",
+    ),
+    ("Email", "mailto:B.hadidi@gmail.com"),
+)
+
+
+def export_excel_report(
+    items: Sequence[BatchItem],
+    path: str,
+    totals: Optional[Mapping[str, Any]] = None,
+) -> Path:
+    """Write a branded two-sheet Excel report (.xlsx) for the given rows.
+
+    * Sheet 1 ``Loss Breakdown`` — the full loss breakdown of every trap row
+      (a single row is fine, e.g. a single-trap calculation) under a brand
+      banner, a dark-teal header row, alternating warm-cream rows and a bold
+      TOTAL row built from live Excel ``SUM(...)`` formulas.
+    * Sheet 2 ``Summary & Basis`` — total facility losses, the exact
+      equations and screening assumptions behind them, and the verified links.
+
+    Requires the optional ``openpyxl`` package (imported lazily). Returns the
+    path written.
+    """
+    openpyxl = _require_openpyxl()
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.utils import get_column_letter
+
+    item_list = list(items)
+    if not item_list:
+        raise ValueError("no calculation rows to write to the Excel report")
+    if totals is None:
+        totals = summarize_batch(item_list)
+
+    out_path = Path(path)
+    if out_path.parent and str(out_path.parent) not in ("", "."):
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+
+    teal, gold, orange = "0B3238", "E5A93B", "D95D24"
+    cream, border_c, ink, muted, white = "F6F2EA", "D7CFC0", "14343A", "5B6B6E", "FFFFFF"
+
+    fill_teal = PatternFill("solid", fgColor=teal)
+    fill_cream = PatternFill("solid", fgColor=cream)
+    fill_white = PatternFill("solid", fgColor=white)
+    thin = Side(style="thin", color=border_c)
+    border_cell = Border(left=thin, right=thin, top=thin, bottom=thin)
+    border_total = Border(
+        top=Side(style="medium", color=orange), bottom=Side(style="thin", color=border_c)
+    )
+
+    workbook = openpyxl.Workbook()
+
+    # ------------------------------------------------------------------
+    # Sheet 1 — Loss Breakdown
+    # ------------------------------------------------------------------
+    ws = workbook.active
+    ws.title = "Loss Breakdown"
+    ws.sheet_properties.tabColor = teal
+
+    n = len(item_list)
+    ncols = len(EXCEL_COLUMNS)
+    last_col = get_column_letter(ncols)
+    header_row = 5
+    first_data_row = 6
+    last_data_row = first_data_row + n - 1
+    total_row = last_data_row + 1
+    note_row = total_row + 2
+    brand_row = total_row + 3
+
+    # Row 1: brand banner
+    ws.merge_cells(f"A1:{last_col}1")
+    banner = ws.cell(row=1, column=1, value=EXCEL_BANNER_TEXT)
+    banner.font = Font(size=16, bold=True, color=white)
+    banner.fill = fill_teal
+    banner.alignment = Alignment(horizontal="left", vertical="center", indent=1)
+    for col in range(2, ncols + 1):
+        ws.cell(row=1, column=col).fill = fill_teal
+    ws.row_dimensions[1].height = 32
+
+    ws.merge_cells(f"A2:{last_col}2")
+    title = ws.cell(row=2, column=1, value="Steam Trap Loss Report — Loss Breakdown")
+    title.font = Font(size=13, bold=True, color=teal)
+    title.alignment = Alignment(horizontal="left", vertical="center", indent=1)
+    ws.row_dimensions[2].height = 22
+
+    currency_label = totals.get("currency") or item_list[0].result.currency
+    trap_total = totals.get("trap_count") or sum(i.result.trap_count for i in item_list)
+    subtitle = (
+        f"EnergyPilot AI · Industrial Steam Audit  ·  {n} row(s)  ·  "
+        f"{trap_total} trap(s)  ·  currency: {currency_label}  ·  v{__version__}"
+    )
+    ws.merge_cells(f"A3:{last_col}3")
+    subtitle_cell = ws.cell(row=3, column=1, value=subtitle)
+    subtitle_cell.font = Font(size=9, italic=True, color=muted)
+    subtitle_cell.alignment = Alignment(horizontal="left", vertical="center", indent=1)
+    ws.row_dimensions[4].height = 6
+
+    # Header row: dark teal with gold labels
+    for col, label in enumerate(EXCEL_COLUMNS, start=1):
+        cell = ws.cell(row=header_row, column=col, value=label)
+        cell.font = Font(size=10, bold=True, color=gold)
+        cell.fill = fill_teal
+        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        cell.border = Border(bottom=Side(style="medium", color=orange))
+    ws.row_dimensions[header_row].height = 30
+
+    number_formats = {
+        3: "0.00", 4: "0.00", 5: "0.00", 6: "#,##0", 7: "#,##0", 8: "#,##0.0",
+        9: "#,##0.00", 10: "#,##0.0", 11: "#,##0.00", 12: "#,##0.0", 13: "#,##0",
+    }
+
+    for idx, item in enumerate(item_list):
+        r = first_data_row + idx
+        rr = item.result
+        row_fill = fill_cream if idx % 2 == 1 else fill_white
+        if rr.annual_cost is None:
+            cost_value: Any = "—"
+            cost_fmt = "General"
+        else:
+            cost_value = rr.annual_cost
+            cost_fmt = "#,##0.00" if abs(rr.annual_cost) < 100 else "#,##0"
+        values: List[Any] = [
+            item.tag,
+            item.location,
+            rr.pressure_barg,
+            rr.orifice_mm,
+            rr.discharge_coeff,
+            rr.trap_count,
+            rr.operating_hours_per_year,
+            rr.latent_heat_kj_per_kg,
+            rr.steam_loss_kg_per_h,
+            rr.steam_loss_ton_per_year,
+            rr.thermal_loss_kw,
+            rr.energy_loss_gj_per_year,
+            rr.fuel_waste_m3_per_year,
+            cost_value,
+        ]
+        for col, value in enumerate(values, start=1):
+            cell = ws.cell(row=r, column=col, value=value)
+            cell.fill = row_fill
+            cell.border = border_cell
+            cell.font = Font(size=10, color=ink, bold=(col == 1))
+            if col in (1, 2):
+                cell.alignment = Alignment(horizontal="left", vertical="center")
+            elif col == ncols:
+                cell.alignment = Alignment(horizontal="right", vertical="center")
+                if isinstance(value, (int, float)):
+                    cell.number_format = cost_fmt
+            else:
+                cell.alignment = Alignment(horizontal="right", vertical="center")
+                cell.number_format = number_formats[col]
+
+    # TOTAL row: bold, dark teal, live SUM(...) formulas
+    total_values: Dict[int, Any] = {
+        1: "TOTAL",
+        2: f"{n} row(s) · {trap_total} trap(s)",
+        6: f"=SUM(F{first_data_row}:F{last_data_row})",
+        9: f"=SUM(I{first_data_row}:I{last_data_row})",
+        10: f"=SUM(J{first_data_row}:J{last_data_row})",
+        11: f"=SUM(K{first_data_row}:K{last_data_row})",
+        12: f"=SUM(L{first_data_row}:L{last_data_row})",
+        13: f"=SUM(M{first_data_row}:M{last_data_row})",
+    }
+    total_cost = totals.get("annual_cost")
+    if total_cost is not None:
+        total_values[14] = f"=SUM(N{first_data_row}:N{last_data_row})"
+    else:
+        total_values[14] = "not priced"
+
+    for col in range(1, ncols + 1):
+        cell = ws.cell(row=total_row, column=col, value=total_values.get(col))
+        cell.font = Font(size=10, bold=True, color=gold)
+        cell.fill = fill_teal
+        cell.border = border_total
+        if col in (1, 2):
+            cell.alignment = Alignment(horizontal="left", vertical="center")
+        elif col == ncols:
+            cell.alignment = Alignment(horizontal="right", vertical="center")
+            if total_cost is not None:
+                cell.number_format = "#,##0.00" if abs(total_cost) < 100 else "#,##0"
+        else:
+            cell.alignment = Alignment(horizontal="right", vertical="center")
+            if col in number_formats:
+                cell.number_format = number_formats[col]
+    ws.row_dimensions[total_row].height = 22
+
+    ws.merge_cells(f"A{note_row}:{last_col}{note_row}")
+    note = ws.cell(
+        row=note_row,
+        column=1,
+        value=(
+            "Estimate only: Napier choked-flow orifice equation for dry saturated steam "
+            "(IAPWS-95 h_fg), fully failed-open traps. Verify Cd and orifice diameter "
+            "against the manufacturer's data sheet. See the 'Summary & Basis' sheet "
+            "for the exact equations, assumptions and links."
+        ),
+    )
+    note.font = Font(size=9, italic=True, color=muted)
+    note.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True, indent=1)
+    ws.row_dimensions[note_row].height = 28
+
+    ws.merge_cells(f"A{brand_row}:{last_col}{brand_row}")
+    brand = ws.cell(
+        row=brand_row,
+        column=1,
+        value=(
+            f"{EXCEL_TAGLINE}  ·  https://babakhadidi.ir/  ·  B.hadidi@gmail.com  ·  "
+            "https://github.com/babakhadidi/steam-trap-loss-calc"
+        ),
+    )
+    brand.font = Font(size=9, bold=True, color=teal)
+    brand.alignment = Alignment(horizontal="left", vertical="center", indent=1)
+
+    column_widths = {
+        "A": 12, "B": 26, "C": 14, "D": 12, "E": 8, "F": 8, "G": 10, "H": 11,
+        "I": 12, "J": 12, "K": 11, "L": 12, "M": 15, "N": 18,
+    }
+    for col_letter, width in column_widths.items():
+        ws.column_dimensions[col_letter].width = width
+    ws.freeze_panes = f"A{first_data_row}"
+    ws.auto_filter.ref = f"A{header_row}:{last_col}{last_data_row}"
+    ws.page_setup.orientation = "landscape"
+
+    # ------------------------------------------------------------------
+    # Sheet 2 — Summary & Basis
+    # ------------------------------------------------------------------
+    ws2 = workbook.create_sheet("Summary & Basis")
+    ws2.sheet_properties.tabColor = gold
+    ws2.column_dimensions["A"].width = 46
+    ws2.column_dimensions["B"].width = 78
+    ws2.column_dimensions["C"].width = 24
+
+    ws2.merge_cells("A1:C1")
+    banner2 = ws2.cell(row=1, column=1, value=EXCEL_BANNER_TEXT)
+    banner2.font = Font(size=16, bold=True, color=white)
+    banner2.fill = fill_teal
+    banner2.alignment = Alignment(horizontal="left", vertical="center", indent=1)
+    for col in (2, 3):
+        ws2.cell(row=1, column=col).fill = fill_teal
+    ws2.row_dimensions[1].height = 32
+
+    ws2.merge_cells("A2:C2")
+    title2 = ws2.cell(row=2, column=1, value="Summary & Basis — Total Facility Losses, Equations & Assumptions")
+    title2.font = Font(size=13, bold=True, color=teal)
+    title2.alignment = Alignment(horizontal="left", vertical="center", indent=1)
+    ws2.row_dimensions[2].height = 22
+
+    row = 4
+
+    def _section(text: str) -> None:
+        nonlocal row
+        ws2.merge_cells(f"A{row}:C{row}")
+        cell = ws2.cell(row=row, column=1, value=text)
+        cell.font = Font(size=11, bold=True, color=teal)
+        cell.fill = fill_cream
+        cell.border = Border(bottom=Side(style="medium", color=orange))
+        cell.alignment = Alignment(horizontal="left", vertical="center", indent=1)
+        ws2.row_dimensions[row].height = 20
+        row += 1
+
+    def _kv(label: str, value: Any, unit: str = "", number_format: Optional[str] = None, bold: bool = False) -> None:
+        nonlocal row
+        a = ws2.cell(row=row, column=1, value=label)
+        b = ws2.cell(row=row, column=2, value=value)
+        c = ws2.cell(row=row, column=3, value=unit)
+        a.font = Font(size=10, color=ink, bold=bold)
+        b.font = Font(size=10, color=ink, bold=bold)
+        c.font = Font(size=10, color=muted)
+        a.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True, indent=1)
+        b.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+        c.alignment = Alignment(horizontal="left", vertical="center")
+        if number_format and isinstance(value, (int, float)):
+            b.number_format = number_format
+        row += 1
+
+    def _note(text: str, *, bold: bool = False, color: Optional[str] = None, size: int = 10, italic: bool = False) -> None:
+        nonlocal row
+        ws2.merge_cells(f"A{row}:C{row}")
+        cell = ws2.cell(row=row, column=1, value=text)
+        cell.font = Font(size=size, bold=bold, italic=italic, color=color or ink)
+        cell.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True, indent=1)
+        row += 1
+
+    _section("TOTAL FACILITY LOSSES")
+    _kv("Traps in audit", totals.get("trap_count", 0), "traps", "#,##0")
+    _kv("Rows in audit", totals.get("rows", n), "rows", "#,##0")
+    _kv("Steam loss", totals["steam_loss_kg_per_h"], "kg/h", "#,##0.00", bold=True)
+    _kv("Annual steam loss", totals["steam_loss_ton_per_year"], "ton/yr", "#,##0.0", bold=True)
+    _kv("Thermal loss", totals["thermal_loss_kw"], "kW", "#,##0.00", bold=True)
+    _kv("Annual energy loss", totals["energy_loss_gj_per_year"], "GJ/yr", "#,##0.0", bold=True)
+    _kv("Fuel waste", totals["fuel_waste_m3_per_year"], "m³/yr (at boiler efficiency × fuel LHV)", "#,##0", bold=True)
+    if total_cost is not None:
+        _kv(
+            "Annual cost",
+            total_cost,
+            f"{totals.get('currency')}/yr (at the fuel price given)",
+            "#,##0.00" if abs(total_cost) < 100 else "#,##0",
+            bold=True,
+        )
+    else:
+        _kv("Annual cost", "not priced — no fuel price was given", "—")
+    row += 1
+
+    _section("ENGINEERING BASIS — EQUATIONS (as implemented in steam_trap_loss.py)")
+    _kv("Eq. 1 — Steam loss (Napier choked-flow orifice, SI)", "ṁ [kg/h] = 0.52444 × Cd × A [mm²] × P_abs [bar]", "Steam kg/h")
+    _kv("Eq. 1 — geometry", "A = π × d² / 4 (mm²)   ·   P_abs = P_barg + 1.01325 bar", "—")
+    _kv("SI Napier constant", "0.5244400493100814 kg/h per mm² per bar abs (Cd = 1)  ←  51.43 lb/h per in² per psia", "constant")
+    _kv("h_fg — Latent heat of vaporisation", "IAPWS-95 saturated-steam table, 0–25 bar(g), linear interpolation (2256.5 → 1830.5 kJ/kg)", "h_fg kJ/kg")
+    _kv("Eq. 2 — Thermal & annual energy loss", "Q [kW] = ṁ × h_fg / 3600   ·   E [GJ/yr] = ṁ × h_fg × hours / 10⁶", "Thermal kW · Energy GJ/yr")
+    _kv("Eq. 3 — Fuel waste (boiler efficiency η_boiler)", "V_fuel [m³/yr] = E × 1000 / (η_boiler × LHV [MJ/m³])", "Fuel Waste m3/yr")
+    _kv("Eq. 3 — Annual cost", "Annual cost = V_fuel × fuel price per m³", "Annual Cost")
+    row += 1
+
+    _section("SCREENING ASSUMPTIONS & LIMITS")
+    _note("• Dry saturated steam; superheated steam is less dense and leaks slightly less.")
+    _note("• Choked flow — valid while the downstream absolute pressure is below about 58% of the upstream absolute pressure (always true discharging to atmosphere; check high-back-pressure condensate return systems). Below roughly 1 bar(g) the flow may no longer be choked.")
+    _note("• A fully failed-open trap passing its full seat/orifice area; a partly leaking trap passes a fraction of this.")
+    _note("• Defaults are illustrative screening values: Cd = 0.70, 8000 h/yr, η_boiler = 0.80, natural gas LHV = 36.0 MJ/m³ — replace them with trap data-sheet, measured operating hours, boiler efficiency and local fuel price.")
+    row += 1
+
+    _section("DISCLAIMER")
+    _note("Screening estimate for energy audits and maintenance prioritisation — not a measurement or a design calculation. Verify orifice size and discharge coefficient against the trap manufacturer's data.")
+    row += 1
+
+    _section("VERIFIED LINKS")
+    for label, url in EXCEL_LINKS:
+        a = ws2.cell(row=row, column=1, value=label)
+        b = ws2.cell(row=row, column=2, value=url)
+        a.font = Font(size=10, color=ink)
+        b.font = Font(size=10, color="0563C1", underline="single")
+        b.hyperlink = url
+        a.alignment = Alignment(horizontal="left", vertical="center", indent=1)
+        b.alignment = Alignment(horizontal="left", vertical="center")
+        row += 1
+    row += 1
+    _note(f"{EXCEL_TAGLINE}  ·  Babak Hadidi  ·  B.hadidi@gmail.com", bold=True, color=teal)
+
+    workbook.save(str(out_path))
+    workbook.close()
+    return out_path
+
+
+# --------------------------------------------------------------------------
 # CLI
 # --------------------------------------------------------------------------
 
@@ -719,6 +1221,8 @@ def build_parser() -> argparse.ArgumentParser:
             "  python3 steam_trap_loss.py --pressure 7 --orifice 3 --price 1500 --currency IRT\n"
             "  python3 steam_trap_loss.py --pressure 10 --orifice 4 --count 2 --json\n"
             "  python3 steam_trap_loss.py --csv examples/sample_audit.csv --price 1500\n"
+            "  python3 steam_trap_loss.py --excel examples/sample_audit.xlsx --price 1500\n"
+            "  python3 steam_trap_loss.py --csv examples/sample_audit.csv --price 1500 --out-excel report.xlsx\n"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -743,7 +1247,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--count", type=int, default=1, metavar="N",
                         help="number of identical traps (default: 1)")
     parser.add_argument("--csv", metavar="PATH", default=None,
-                        help="batch audit CSV file (e.g. examples/sample_audit.csv)")
+                        help="batch audit file: CSV (or an .xlsx/.xlsm workbook, auto-detected; "
+                             "e.g. examples/sample_audit.csv)")
+    parser.add_argument("--excel", metavar="PATH", default=None,
+                        help="batch audit Excel workbook (.xlsx/.xlsm; first sheet, header row "
+                             "in row 1; needs the optional openpyxl package)")
+    parser.add_argument("--out-excel", dest="out_excel", metavar="PATH", default=None,
+                        help="also write a branded Excel report (.xlsx: 'Loss Breakdown' with "
+                             "SUM totals + 'Summary & Basis'; needs the optional openpyxl package)")
     parser.add_argument("--json", action="store_true",
                         help="print machine-readable JSON instead of a table")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
@@ -753,6 +1264,9 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+
+    if args.csv and args.excel:
+        parser.error("use either --csv or --excel, not both")
 
     defaults: Dict[str, Any] = {
         "discharge_coeff": args.cd,
@@ -764,10 +1278,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "trap_count": args.count,
     }
 
+    out_written: Optional[Path] = None
     try:
-        if args.csv:
-            items = load_batch_csv(args.csv, defaults=defaults)
+        source = args.excel or args.csv
+        if source:
+            items = load_batch(source, defaults=defaults)
             totals = summarize_batch(items)
+            if args.out_excel:
+                out_written = export_excel_report(items, args.out_excel, totals=totals)
             if args.json:
                 payload = {
                     "items": [item.to_dict() for item in items],
@@ -775,11 +1293,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 }
                 print(json.dumps(payload, indent=2, ensure_ascii=False))
             else:
+                print(format_banner())
+                print()
                 print(format_batch_table(items))
+                if out_written is not None:
+                    print(format_excel_written(out_written))
             return 0
 
         if args.pressure is None or args.orifice is None:
-            parser.error("either --csv, or both --pressure and --orifice are required")
+            parser.error("either --csv / --excel, or both --pressure and --orifice are required")
 
         result = calculate_trap_loss(
             pressure_barg=args.pressure,
@@ -792,14 +1314,40 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             currency=args.currency,
             trap_count=args.count,
         )
+        if args.out_excel:
+            single_item = BatchItem(
+                tag="TRAP-01",
+                location="Single trap calculation",
+                notes="Single-trap screening calculation",
+                result=result,
+            )
+            out_written = export_excel_report([single_item], args.out_excel)
         if args.json:
             print(json.dumps(result.to_dict(), indent=2, ensure_ascii=False))
         else:
+            print(format_banner())
+            print()
             print(format_single_result(result))
+            if out_written is not None:
+                print(format_excel_written(out_written))
         return 0
-    except (ValueError, FileNotFoundError) as exc:
+    except MissingDependencyError as exc:
+        print(f"Excel support unavailable: {exc}", file=sys.stderr)
+        return 2
+    except ValueError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 2
+    except OSError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
+
+
+def format_excel_written(path: Path) -> str:
+    """One-line confirmation printed after a workbook report is written."""
+    return (
+        f"\nExcel report written: {path}  "
+        "(sheets: 'Loss Breakdown' with SUM totals, 'Summary & Basis')"
+    )
 
 
 if __name__ == "__main__":  # pragma: no cover
